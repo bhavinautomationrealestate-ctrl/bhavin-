@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CMS Admin Dashboard | Bhavin Real Estate</title>
+    <!-- Prevent indexing by search engines -->
+    <meta name="robots" content="noindex, nofollow">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap">
+    <!-- Admin Styling -->
+    <link rel="stylesheet" href="admin-styles.css">
+</head>
+<body>
+
+    <!-- ── AUTHENTICATION MODAL ─────────────────────────────────────────── -->
+    <div id="auth-container">
+        <div class="login-box">
+            <div class="login-logo">
+                <i class="fas fa-building-user"></i>
+            </div>
+            <h2 class="login-title">Bhavin Real Estate</h2>
+            <p class="login-subtitle">Owner & Admin Control Dashboard</p>
+            
+            <form id="admin-login-form">
+                <div class="form-group" style="text-align: left;">
+                    <label for="login-email">Email Address</label>
+                    <input type="email" id="login-email" class="form-control" placeholder="admin@bhavinrealestate.in" required autocomplete="email">
+                </div>
+                <div class="form-group" style="text-align: left; margin-bottom: 24px;">
+                    <label for="login-password">Password</label>
+                    <input type="password" id="login-password" class="form-control" placeholder="••••••••" required autocomplete="current-password">
+                </div>
+                <button type="submit" class="btn btn-primary" id="login-submit-btn" style="width: 100%; padding: 12px;">
+                    <i class="fas fa-lock-open" style="margin-right: 6px;"></i> Sign In to Dashboard
+                </button>
+                <div id="login-error-msg" style="color: var(--admin-danger); font-size: 13px; margin-top: 14px; display: none;"></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ── MAIN CMS DASHBOARD LAYOUT ────────────────────────────────────── -->
+    <div id="app-layout" style="display: none;">
+        <!-- Left Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-logo">Bhavin Real Estate</div>
+                <span class="sidebar-badge">CMS Management</span>
+            </div>
+            
+            <nav class="sidebar-nav">
+                <div class="nav-category">Main</div>
+                <div class="nav-item active" data-view="dashboard">
+                    <i class="fas fa-chart-pie"></i> <span>Dashboard</span>
+                </div>
+
+                <div class="nav-category">Content</div>
+                <div class="nav-item" data-view="properties">
+                    <i class="fas fa-home"></i> <span>Properties</span>
+                </div>
+                <div class="nav-item" data-view="blogs">
+                    <i class="fas fa-newspaper"></i> <span>Blog Articles</span>
+                </div>
+                <div class="nav-item" data-view="leads">
+                    <i class="fas fa-envelope-open-text"></i> <span>Client Leads</span>
+                </div>
+
+                <div class="nav-category">Configuration</div>
+                <div class="nav-item" data-view="settings">
+                    <i class="fas fa-sliders-h"></i> <span>Website Settings</span>
+                </div>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div>
+                        <div style="font-size: 13px; font-weight: 600; color: #fff;">Owner Admin</div>
+                        <div class="user-email" id="sidebar-user-email">bhavin@...</div>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Right Main Content Area -->
+        <main class="main-content">
+            <!-- Topbar -->
+            <header class="topbar">
+                <h1 class="page-title" id="page-heading">Dashboard Overview</h1>
+                <div class="topbar-actions">
+                    <a href="index.html" target="_blank" class="btn-public-site">
+                        <i class="fas fa-external-link-alt"></i> View Public Website
+                    </a>
+                </div>
+            </header>
+
+            <!-- Dynamic Views Container -->
+            <div class="content-body">
+
+                <!-- ── VIEW 1: DASHBOARD OVERVIEW ───────────────────────────── -->
+                <section id="view-dashboard" class="cms-view">
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-info">
+                                <h4>Total Properties</h4>
+                                <div class="stat-number" id="stat-total-props">0</div>
+                            </div>
+                            <div class="stat-icon primary"><i class="fas fa-building"></i></div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-info">
+                                <h4>Featured Listings</h4>
+                                <div class="stat-number" id="stat-featured-props">0</div>
+                            </div>
+                            <div class="stat-icon warning"><i class="fas fa-star"></i></div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-info">
+                                <h4>Published Blogs</h4>
+                                <div class="stat-number" id="stat-total-blogs">0</div>
+                            </div>
+                            <div class="stat-icon info"><i class="fas fa-blog"></i></div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-info">
+                                <h4>New Client Leads</h4>
+                                <div class="stat-number" id="stat-new-leads">0</div>
+                            </div>
+                            <div class="stat-icon success"><i class="fas fa-user-tag"></i></div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Actions -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title"><i class="fas fa-bolt"></i> Quick Actions</div>
+                        </div>
+                        <div class="card-body" style="display: flex; gap: 12px; flex-wrap: wrap;">
+                            <button class="btn btn-primary" onclick="openPropertyForm()"><i class="fas fa-plus"></i> Add New Property</button>
+                            <button class="btn btn-secondary" onclick="openBlogForm()"><i class="fas fa-pen"></i> Write New Blog</button>
+                            <button class="btn btn-secondary" onclick="switchView('settings')"><i class="fas fa-cog"></i> Update Contact Info</button>
+                            <button class="btn btn-secondary" onclick="switchView('leads')"><i class="fas fa-eye"></i> View Recent Inquiries</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ── VIEW 2: PROPERTIES MANAGEMENT ────────────────────────── -->
+                <section id="view-properties" class="cms-view" style="display: none;">
+                    <!-- List Mode -->
+                    <div id="properties-list-container">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title"><i class="fas fa-list"></i> Real Estate Inventory</div>
+                                <button class="btn btn-primary btn-sm" onclick="openPropertyForm()">
+                                    <i class="fas fa-plus"></i> Add New Property
+                                </button>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="admin-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Photo</th>
+                                                <th>Title & Location</th>
+                                                <th>Config</th>
+                                                <th>Rent / Mo</th>
+                                                <th>Status</th>
+                                                <th>Featured</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="properties-table-body">
+                                            <!-- Dynamically injected rows -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Add/Edit Form Mode -->
+                    <div id="property-form-container" style="display: none;">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title" id="property-form-title"><i class="fas fa-plus-circle"></i> Add Property</div>
+                                <button class="btn btn-secondary btn-sm" onclick="closePropertyForm()"><i class="fas fa-arrow-left"></i> Back to Properties</button>
+                            </div>
+                            <div class="card-body">
+                                <form id="property-editor-form">
+                                    <input type="hidden" id="prop-id">
+                                    
+                                    <div class="form-grid">
+                                        <div class="form-group col-span-2">
+                                            <label>Property / Building Name *</label>
+                                            <input type="text" id="prop-title" class="form-control" placeholder="e.g. Piramal Aranya, Ahan" required>
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label>BHK Layout *</label>
+                                            <select id="prop-bhk" class="form-control" required>
+                                                <option value="1 BHK">1 BHK</option>
+                                                <option value="2 BHK">2 BHK</option>
+                                                <option value="2.5 BHK">2.5 BHK</option>
+                                                <option value="3 BHK">3 BHK</option>
+                                                <option value="3.5 BHK">3.5 BHK</option>
+                                                <option value="4 BHK">4 BHK</option>
+                                                <option value="4.5 BHK">4.5 BHK</option>
+                                                <option value="Penthouse / Duplex">Penthouse / Duplex</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label>Filter Category *</label>
+                                            <select id="prop-category" class="form-control" required>
+                                                <option value="1bhk">1 BHK</option>
+                                                <option value="2bhk">2 BHK</option>
+                                                <option value="3bhk">3 BHK</option>
+                                                <option value="4bhk">4 BHK & Penthouse</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label>Location (Area) *</label>
+                                            <input type="text" id="prop-location" class="form-control" placeholder="e.g. Byculla (E), South Mumbai" required>
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label>Carpet Area *</label>
+                                            <input type="text" id="prop-carpet" class="form-control" placeholder="e.g. 850 Sq. Ft." required>
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label>Monthly Rent (in Lakhs ₹) *</label>
+                                            <input type="number" step="0.01" id="prop-rent" class="form-control" placeholder="e.g. 1.75" required>
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label>Security Deposit</label>
+                                            <input type="text" id="prop-deposit" class="form-control" placeholder="e.g. 6 months">
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label>Furnishing Status</label>
+                                            <select id="prop-furnishing" class="form-control">
+                                                <option value="Furnished">Furnished</option>
+                                                <option value="Semi-Furnished">Semi-Furnished</option>
+                                                <option value="Unfurnished">Unfurnished</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label>Availability Status</label>
+                                            <select id="prop-status" class="form-control">
+                                                <option value="Available">Available</option>
+                                                <option value="Rented">Rented</option>
+                                                <option value="Under Negotiation">Under Negotiation</option>
+                                                <option value="Coming Soon">Coming Soon</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="form-group col-span-2">
+                                            <label>Tenant Notes / Restrictions</label>
+                                            <input type="text" id="prop-tenant-notes" class="form-control" placeholder="e.g. Veg Family only, Long Lease Preferred">
+                                        </div>
+
+                                        <!-- Multi-image Upload Zone -->
+                                        <div class="form-group col-span-2">
+                                            <label>Property Images (Upload from Device)</label>
+                                            <div class="image-upload-zone" onclick="document.getElementById('prop-image-file').click()">
+                                                <i class="fas fa-cloud-upload-alt" style="font-size: 32px; color: var(--admin-primary); margin-bottom: 8px;"></i>
+                                                <p style="font-weight: 600; color: var(--admin-primary); margin-bottom: 4px;">Click to Upload or Drag & Drop Images</p>
+                                                <p style="font-size: 12px; color: var(--admin-text-muted);">Supports JPG, PNG, WebP</p>
+                                            </div>
+                                            <input type="file" id="prop-image-file" multiple accept="image/*" style="display: none;">
+                                            <div class="images-preview-grid" id="prop-images-preview"></div>
+                                        </div>
+
+                                        <div class="form-group col-span-2">
+                                            <label>Property Highlights (Comma-separated)</label>
+                                            <input type="text" id="prop-highlights" class="form-control" placeholder="e.g. Sea View, Vastu Compliant, High Floor, 2 Parking">
+                                        </div>
+
+                                        <div class="form-group col-span-2">
+                                            <label>Furniture & Inclusions (Comma-separated)</label>
+                                            <input type="text" id="prop-furniture" class="form-control" placeholder="e.g. Modular Kitchen, AC in all rooms, Washing Machine, Geysers">
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin-top: 10px;">
+                                                <input type="checkbox" id="prop-is-featured" style="width: 18px; height: 18px;">
+                                                <span>Show in Homepage Featured Properties</span>
+                                            </label>
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin-top: 10px;">
+                                                <input type="checkbox" id="prop-is-published" checked style="width: 18px; height: 18px;">
+                                                <span>Published & Visible to Public</span>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px;">
+                                        <button type="button" class="btn btn-secondary" onclick="closePropertyForm()">Cancel</button>
+                                        <button type="submit" class="btn btn-primary" id="save-property-btn">
+                                            <i class="fas fa-save"></i> Save Property Listing
+                                        </button>
+                                    </div>
+                                    <div id="prop-save-status" style="margin-top: 14px; display: none;"></div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ── VIEW 3: BLOGS MANAGEMENT ─────────────────────────────── -->
+                <section id="view-blogs" class="cms-view" style="display: none;">
+                    <div id="blogs-list-container">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title"><i class="fas fa-newspaper"></i> Blog Articles</div>
+                                <button class="btn btn-primary btn-sm" onclick="openBlogForm()">
+                                    <i class="fas fa-pen"></i> Write New Article
+                                </button>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="admin-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Cover</th>
+                                                <th>Title</th>
+                                                <th>Category</th>
+                                                <th>Date</th>
+                                                <th>Status</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="blogs-table-body">
+                                            <!-- Dynamically injected rows -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Blog Editor Form -->
+                    <div id="blog-form-container" style="display: none;">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title" id="blog-form-title"><i class="fas fa-pen-nib"></i> Write Blog Post</div>
+                                <button class="btn btn-secondary btn-sm" onclick="closeBlogForm()"><i class="fas fa-arrow-left"></i> Back to Articles</button>
+                            </div>
+                            <div class="card-body">
+                                <form id="blog-editor-form">
+                                    <input type="hidden" id="blog-id">
+
+                                    <div class="form-group">
+                                        <label>Blog Title *</label>
+                                        <input type="text" id="blog-title" class="form-control" placeholder="e.g. Complete Guide to Renting in Worli Sea Face" required>
+                                    </div>
+
+                                    <div class="form-grid">
+                                        <div class="form-group">
+                                            <label>Category</label>
+                                            <input type="text" id="blog-category" class="form-control" placeholder="e.g. Market Insights, Neighborhood Guide">
+                                        </div>
+                                        <div class="form-group">
+                                            <label>Publish Date</label>
+                                            <input type="date" id="blog-date" class="form-control">
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label>Featured Image</label>
+                                        <div class="image-upload-zone" onclick="document.getElementById('blog-image-file').click()">
+                                            <i class="fas fa-image" style="font-size: 28px; color: var(--admin-primary); margin-bottom: 6px;"></i>
+                                            <p style="font-size: 13px; font-weight: 600; color: var(--admin-primary);">Click to upload featured image</p>
+                                        </div>
+                                        <input type="file" id="blog-image-file" accept="image/*" style="display: none;">
+                                        <div id="blog-image-preview" style="margin-top: 10px;"></div>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label>Short Excerpt (Displayed on Cards) *</label>
+                                        <textarea id="blog-excerpt" class="form-control" placeholder="1-2 sentences summarizing the article..." required style="min-height: 70px;"></textarea>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label>Article Content (HTML formatting supported: &lt;h2&gt;, &lt;p&gt;, &lt;b&gt;, &lt;ul&gt;) *</label>
+                                        <textarea id="blog-content" class="form-control" placeholder="Write full article body here..." required style="min-height: 250px; font-family: monospace;"></textarea>
+                                    </div>
+
+                                    <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px;">
+                                        <button type="button" class="btn btn-secondary" onclick="closeBlogForm()">Cancel</button>
+                                        <button type="submit" class="btn btn-primary" id="save-blog-btn">
+                                            <i class="fas fa-paper-plane"></i> Publish Article
+                                        </button>
+                                    </div>
+                                    <div id="blog-save-status" style="margin-top: 14px; display: none;"></div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ── VIEW 4: LEADS & ENQUIRIES CRM ───────────────────────── -->
+                <section id="view-leads" class="cms-view" style="display: none;">
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title"><i class="fas fa-inbox"></i> Customer Inquiries & Leads</div>
+                            <div style="display: flex; gap: 8px;">
+                                <button class="btn btn-secondary btn-sm" onclick="exportLeadsCSV()"><i class="fas fa-file-csv"></i> Export CSV</button>
+                                <button class="btn btn-secondary btn-sm" onclick="loadLeadsTable()"><i class="fas fa-sync-alt"></i> Refresh</button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="table-responsive">
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Client Name</th>
+                                            <th>Phone / WhatsApp</th>
+                                            <th>Location & Budget</th>
+                                            <th>Message</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="leads-table-body">
+                                        <!-- Dynamically injected leads -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ── VIEW 5: WEBSITE SETTINGS ─────────────────────────────── -->
+                <section id="view-settings" class="cms-view" style="display: none;">
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title"><i class="fas fa-sliders-h"></i> Central Website Information</div>
+                        </div>
+                        <div class="card-body">
+                            <form id="website-settings-form">
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label>Business Name</label>
+                                        <input type="text" id="set-business-name" class="form-control" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Tagline</label>
+                                        <input type="text" id="set-tagline" class="form-control">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Phone Number</label>
+                                        <input type="text" id="set-phone" class="form-control" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>WhatsApp Number (without spaces)</label>
+                                        <input type="text" id="set-whatsapp" class="form-control" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Email Address</label>
+                                        <input type="email" id="set-email" class="form-control" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>MahaRERA Registration ID</label>
+                                        <input type="text" id="set-rera" class="form-control" required>
+                                    </div>
+                                    <div class="form-group col-span-2">
+                                        <label>Office Address</label>
+                                        <input type="text" id="set-address" class="form-control">
+                                    </div>
+                                    
+                                    <div class="form-group col-span-2" style="margin-top: 10px; border-top: 1px solid var(--admin-border); padding-top: 15px;">
+                                        <h4 style="color: var(--admin-primary); margin-bottom: 12px;">Homepage Hero Content</h4>
+                                    </div>
+                                    <div class="form-group col-span-2">
+                                        <label>Hero Headline</label>
+                                        <input type="text" id="set-hero-title" class="form-control">
+                                    </div>
+                                    <div class="form-group col-span-2">
+                                        <label>Hero Description</label>
+                                        <textarea id="set-hero-desc" class="form-control" style="min-height: 70px;"></textarea>
+                                    </div>
+                                </div>
+
+                                <div style="display: flex; justify-content: flex-end; margin-top: 24px;">
+                                    <button type="submit" class="btn btn-primary" id="save-settings-btn">
+                                        <i class="fas fa-save"></i> Save Website Settings
+                                    </button>
+                                </div>
+                                <div id="settings-save-status" style="margin-top: 14px; display: none;"></div>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- Netlify CMS Client JS -->
+    <script src="supabase-client.js"></script>
+    <script src="admin.js"></script>
+</body>
+</html>

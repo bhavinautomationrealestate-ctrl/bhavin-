@@ -1,0 +1,6 @@
+{
+  "name": "Bhavin Real Estate",
+  "description": "Verified luxury residential and commercial rentals across South & Central Mumbai by MahaRERA registered broker Bhavin Thakkar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
