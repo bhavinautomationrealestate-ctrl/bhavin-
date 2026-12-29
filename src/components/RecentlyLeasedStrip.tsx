@@ -1,19 +1,26 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight } from 'lucide-react';
-import type { ClosedMandate, Testimonial } from '../types';
+import type { ClosedMandate, Property, SiteSettings, Testimonial } from '../types';
+import { resolveSiteCopy } from '../data/siteDefaults';
+import { formatPropertyRentDisplay } from '../utils/format';
 
 interface RecentlyLeasedStripProps {
   closings: ClosedMandate[];
+  leasedProperties?: Property[];
   testimonials: Testimonial[];
+  settings: SiteSettings;
   onRequestShortlist: () => void;
 }
 
 export function RecentlyLeasedStrip({
   closings,
+  leasedProperties = [],
   testimonials,
+  settings,
   onRequestShortlist,
 }: RecentlyLeasedStripProps) {
+  const copy = resolveSiteCopy(settings);
   const [quoteIdx, setQuoteIdx] = useState(0);
 
   useEffect(() => {
@@ -25,7 +32,17 @@ export function RecentlyLeasedStrip({
   }, [testimonials.length]);
 
   const activeQuote = testimonials[quoteIdx] || testimonials[0];
-  const visibleClosings = closings.slice(0, 3);
+  const convertedProperties: ClosedMandate[] = leasedProperties.map((p) => {
+    const rd = formatPropertyRentDisplay(p.rent, p.rentBand);
+    return {
+      id: `prop-leased-${p.id}`,
+      enclave: p.title,
+      config: `${p.bhk} · ${p.location.replace(/, South Mumbai$/i, '')}`,
+      rent: `${rd.primary}${rd.showPerMonth ? '/mo' : ''}`,
+      outcome: 'Recently Leased Mandate',
+    };
+  });
+  const visibleClosings = [...convertedProperties, ...closings].slice(0, 6);
 
   if (visibleClosings.length === 0 && !activeQuote) return null;
 
@@ -38,10 +55,10 @@ export function RecentlyLeasedStrip({
         <div className="grid items-end gap-6 border-b border-hairline pb-8 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <p className="text-xs font-medium tracking-wide text-bronze">
-              Track Record
+              {copy.trackRecordEyebrow}
             </p>
             <h2 className="mt-2 font-heading text-4xl font-normal tracking-tight text-charcoal sm:text-5xl">
-              Recently <span className="italic">Leased</span> Residences
+              {copy.trackRecordTitle}
             </h2>
           </div>
           <div className="lg:col-span-5 lg:text-right">

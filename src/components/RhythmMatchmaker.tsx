@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Lock, MessageCircle } from 'lucide-react';
-import type { Property, SiteSettings } from '../types';
-import { buildWhatsAppUrl, formatRent } from '../utils/format';
+import type { Lead, Property, SiteSettings } from '../types';
+import { buildWhatsAppUrl, formatPropertyRentDisplay, sanitizePhone } from '../utils/format';
 import { getPropertyIntelligence } from '../utils/propertyIntel';
 import { resolvePropertyImage } from '../utils/propertyImages';
 
@@ -10,6 +10,7 @@ interface RhythmMatchmakerProps {
   properties: Property[];
   settings: SiteSettings;
   onOpenProperty: (id: string) => void;
+  onSubmitLead?: (lead: Omit<Lead, 'id' | 'createdAt' | 'status'>) => void;
 }
 
 const VIEW_OPTIONS = [
@@ -34,10 +35,14 @@ export function RhythmMatchmaker({
   properties,
   settings,
   onOpenProperty,
+  onSubmitLead,
 }: RhythmMatchmakerProps) {
   const [viewPref, setViewPref] = useState<string>('worli');
   const [commutePref, setCommutePref] = useState<string>('coastal');
   const [mustHave, setMustHave] = useState<string>('vaastu');
+  const [clientName, setClientName] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [matchSaved, setMatchSaved] = useState(false);
 
   const matchedProperties = useMemo(() => {
     const scored = properties
@@ -75,10 +80,33 @@ export function RhythmMatchmaker({
   const mustHaveLabel = MUST_HAVE_OPTIONS.find((m) => m.id === mustHave)?.label || mustHave;
 
   const waMatchText = `Hi Bhavin,\n\nI tried the South Mumbai Rhythm Matchmaker:\n• Morning View: ${viewLabel}\n• Commute Priority: ${commuteLabel}\n• Must-Have: ${mustHaveLabel}\n\nMatched Residences:\n${matchedProperties
-    .map((p, i) => `${i + 1}. ${p.title} (${p.bhk}) — ${formatRent(p.rent)}/mo`)
+    .map((p, i) => {
+      const rd = formatPropertyRentDisplay(p.rent, p.rentBand);
+      return `${i + 1}. ${p.title} (${p.bhk}) — ${rd.primary}${rd.showPerMonth ? '/mo' : ''}`;
+    })
     .join('\n')}\n\nCould you also share the discreet off-market option that fits this profile?`;
 
   const waHref = buildWhatsAppUrl(settings.whatsapp, waMatchText);
+
+  const handleSaveMatchLead = () => {
+    if (!onSubmitLead) return;
+    onSubmitLead({
+      name: clientName.trim() || 'Matchmaker Lead',
+      phone: sanitizePhone(clientPhone) || 'Not provided',
+      email: '',
+      location: viewLabel,
+      config: 'Matched via Quiz',
+      budget: matchedProperties[0]
+        ? formatPropertyRentDisplay(matchedProperties[0].rent, matchedProperties[0].rentBand).primary
+        : 'Curated',
+      source: 'Interactive Matchmaker',
+      leadType: 'Matchmaker',
+      message: `Morning View: ${viewLabel} | Commute: ${commuteLabel} | Must-Have: ${mustHaveLabel} | Matched: ${matchedProperties
+        .map((p) => p.title)
+        .join(', ')}`,
+    });
+    setMatchSaved(true);
+  };
 
   return (
     <section
@@ -244,9 +272,15 @@ export function RhythmMatchmaker({
                     {prop.location.replace(/, South Mumbai$/i, '')}
                   </p>
                   <div className="mt-auto flex items-baseline justify-between border-t border-hairline pt-3 text-xs tabular-nums">
-                    <span className="font-sans font-semibold text-charcoal">
-                      {formatRent(prop.rent)} / mo
-                    </span>
+                    {(() => {
+                      const rd = formatPropertyRentDisplay(prop.rent, prop.rentBand);
+                      return (
+                        <span className="font-sans font-semibold text-charcoal">
+                          {rd.primary}
+                          {rd.showPerMonth ? ' / mo' : ''}
+                        </span>
+                      );
+                    })()}
                     <span className="text-muted">{prop.bhk}</span>
                   </div>
                 </div>
@@ -276,6 +310,41 @@ export function RhythmMatchmaker({
               </a>
             </div>
           </div>
+
+          {onSubmitLead && (
+            <div className="mt-6 flex flex-col gap-3 rounded-xl border border-hairline bg-alabaster/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-1 flex-wrap items-center gap-2.5">
+                <span className="text-xs font-medium text-charcoal">Save this brief for Bhavin:</span>
+                <input
+                  type="text"
+                  value={clientName}
+                  onChange={(e) => {
+                    setClientName(e.target.value);
+                    setMatchSaved(false);
+                  }}
+                  placeholder="Your name"
+                  className="rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs text-charcoal focus:border-forest focus:outline-none sm:w-36"
+                />
+                <input
+                  type="tel"
+                  value={clientPhone}
+                  onChange={(e) => {
+                    setClientPhone(e.target.value);
+                    setMatchSaved(false);
+                  }}
+                  placeholder="WhatsApp number"
+                  className="rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs text-charcoal tabular-nums focus:border-forest focus:outline-none sm:w-40"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveMatchLead}
+                className="shrink-0 rounded-full border border-charcoal bg-charcoal px-5 py-2 text-xs font-medium text-white hover:bg-forest hover:border-forest cursor-pointer transition-colors"
+              >
+                {matchSaved ? 'Saved to Shortlist Desk' : 'Request Callback on Match'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </section>

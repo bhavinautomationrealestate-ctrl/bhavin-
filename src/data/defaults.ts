@@ -5,7 +5,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   tagline: 'South Mumbai Rentals',
   phone: '+91 91378 48224',
   whatsapp: '919137848224',
-  email: 'bhavinautomationrealestate@gmail.com',
+  email: 'hello@bhavinrealestate.in',
   domain: 'https://bhavinrealestate.in',
   reraId: 'A011172502345',
   address: 'Lodha NCP (Wadala), Worli, Prabhadevi, Lower Parel, Colaba, Mumbai',
@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   heroDesc:
     'Verified residences and private advisory across Worli, Colaba, Prabhadevi, Mahalaxmi, and Lower Parel.',
   heroFeaturedId: '147',
+  advisoryMonthlyRange: '₹1L–₹27L+',
   founderQuote:
     'Every lease in South Mumbai should feel unhurried, vetted, and quietly handled from the first viewing to handover.',
 };
@@ -149,5 +150,32 @@ export const INITIAL_BLOG_POSTS: BlogPost[] = [
 
 <h2>2. Expansion Beyond Core South Mumbai</h2>
 <p>While heritage micro-markets like Colaba, Marine Drive, and Churchgate remain highly desirable, modern developments from Byculla and Parel up to Bandra are seeing strong demand for large-format 3 & 4 BHK apartments.</p>`,
+  },
+  {
+    id: 'expat-nri-leasing-guide-south-mumbai',
+    title: 'Expat & Returning NRI Guide to Corporate Leasing in South Mumbai',
+    slug: 'expat-nri-leasing-guide-south-mumbai',
+    excerpt:
+      'Everything relocating executives and overseas families need to know about Leave & License registration, security deposits, schools, and Coastal Road commutes.',
+    coverImage: '',
+    date: '2026-08-04',
+    author: 'Bhavin Thakkar',
+    authorRole: 'Hyperlocal Luxury Real Estate Broker',
+    category: 'Expat & NRI Guide',
+    readTime: '6 min read',
+    metaTitle: 'Expat & NRI Guide to Leasing in South Mumbai | Bhavin Real Estate',
+    metaDescription:
+      'Practical guide for expats and NRIs renting luxury apartments in Worli, Mahalaxmi, Prabhadevi, and Colaba.',
+    published: true,
+    content: `<p>Relocating to South Mumbai from Singapore, London, Dubai, or New York involves more than picking a sea-facing tower. Understanding standard Leave & License structures, deposit norms, and school-commute trade-offs ensures a calm handover.</p>
+
+<h2>1. Standard Leave & License & Deposit Norms</h2>
+<p>Most luxury leases in South Mumbai run 11 to 36 months with a 12-month lock-in. Refundable security deposits typically range between 3 and 6 months of rent depending on furnishing grade and corporate lease guarantees. Agreements are e-registered under Maharashtra Leave & License stamp duty rules (0.25% of total license value plus registration fee).</p>
+
+<h2>2. Choosing by Commute & International Schools</h2>
+<p>Families targeting Cathedral & John Connon, Hill Spring, Podar International, or Bombay Scottish often prioritize Worli, Mahalaxmi, Prabhadevi, and Colaba—now connected tightly via the Mumbai Coastal Road and Bandra-Worli Sea Link to BKC and Nariman Point.</p>
+
+<h2>3. Turn-Key Handover & Compliance</h2>
+<p>For overseas arrivals, we conduct unedited video walkthroughs, coordinate landlord KYC and society NOC approvals, and structure company-lease invoicing with GST documentation so move-in takes under two weeks.</p>`,
   },
 ];

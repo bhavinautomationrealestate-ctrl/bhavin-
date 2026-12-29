@@ -71,6 +71,9 @@ export function parseSafeVideoSource(raw: string): ParsedVideoSource {
   const trimmed = (raw || '').trim();
   if (!trimmed) return { kind: 'invalid' };
   if (trimmed.startsWith('idb:')) return { kind: 'idb', ref: trimmed };
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return { kind: 'direct', url: trimmed };
+  }
 
   try {
     const parsed = new URL(trimmed);

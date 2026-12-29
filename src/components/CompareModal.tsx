@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Download, MessageCircle, X } from 'lucide-react';
 import type { Property, SiteSettings } from '../types';
-import { buildWhatsAppUrl, formatRent, formatRentUsd } from '../utils/format';
+import { buildWhatsAppUrl, formatPropertyRentDisplay, formatRentUsd } from '../utils/format';
 import { getPropertyIntelligence } from '../utils/propertyIntel';
 import { resolvePropertyImage } from '../utils/propertyImages';
 
@@ -23,9 +23,12 @@ export function CompareModal({
   onOpenLookbook,
 }: CompareModalProps) {
   const list = properties.slice(0, 3);
-  const waText = `Hi Bhavin,\n\nI'm comparing these shortlisted homes and would appreciate your advice:\n\n${list
-    .map((p, i) => `${i + 1}. ${p.title} (${p.bhk}) — ${formatRent(p.rent)}/mo, ${p.carpet}`)
-    .join('\n')}`;
+  const waText = `Hi Bhavin,\n\nI'm comparing these shortlisted South Mumbai residences and would appreciate your advice:\n\n${list
+    .map((p, i) => {
+      const rd = formatPropertyRentDisplay(p.rent, p.rentBand);
+      return `${i + 1}. ${p.title} (${p.bhk}, ${p.location.replace(/, South Mumbai$/i, '')}) — ${rd.primary}${rd.showPerMonth ? '/mo' : ''}, ${p.carpet}, ${p.furnishing}`;
+    })
+    .join('\n')}\n\nCould you share availability and viewing slots?`;
 
   return (
     <AnimatePresence>
@@ -104,15 +107,22 @@ export function CompareModal({
                   <tbody className="divide-y divide-hairline tabular-nums">
                     <tr>
                       <td className="py-3.5 pr-4 text-xs text-muted">Monthly Rent</td>
-                      {list.map((p) => (
-                        <td key={p.id} className="px-3 py-3.5">
-                          <p className="font-sans text-lg font-semibold text-charcoal">
-                            {formatRent(p.rent)}
-                            <span className="ml-1 text-xs font-normal text-muted">/ mo</span>
-                          </p>
-                          <p className="text-[11px] text-muted">{formatRentUsd(p.rent)} est.</p>
-                        </td>
-                      ))}
+                      {list.map((p) => {
+                        const rd = formatPropertyRentDisplay(p.rent, p.rentBand);
+                        return (
+                          <td key={p.id} className="px-3 py-3.5">
+                            <p className="font-sans text-lg font-semibold text-charcoal">
+                              {rd.primary}
+                              {rd.showPerMonth && (
+                                <span className="ml-1 text-xs font-normal text-muted">/ mo</span>
+                              )}
+                            </p>
+                            <p className="text-[11px] text-muted">
+                              {p.rent > 0 ? `${formatRentUsd(p.rent)} est.` : 'Exact rent on request'}
+                            </p>
+                          </td>
+                        );
+                      })}
                     </tr>
                     <tr>
                       <td className="py-3.5 pr-4 text-xs text-muted">Deposit</td>

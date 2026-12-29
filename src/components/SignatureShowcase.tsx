@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { ArrowUpRight } from 'lucide-react';
 import type { Property } from '../types';
-import { formatRent } from '../utils/format';
+import { formatPropertyRentDisplay } from '../utils/format';
 import { resolvePropertyImage } from '../utils/propertyImages';
 
 interface SignatureShowcaseProps {
@@ -21,11 +21,22 @@ const TOWER_NAMES = [
 ];
 
 export function SignatureShowcase({ properties, onOpenProperty }: SignatureShowcaseProps) {
-  const lead = properties.find((p) => p.id === '147') || properties[0];
-  const secondaryOne = properties.find((p) => p.id === '234') || properties[1];
-  const secondaryTwo = properties.find((p) => p.id === '146') || properties[2];
+  const flagged = properties.filter((p) => p.signatureAddress && p.published);
+  const fallbackLead = properties.find((p) => p.id === '147') || properties[0];
+  const fallbackSecOne = properties.find((p) => p.id === '234') || properties[1];
+  const fallbackSecTwo = properties.find((p) => p.id === '146') || properties[2];
+
+  const pool = [...flagged, ...[fallbackLead, fallbackSecOne, fallbackSecTwo].filter((x): x is Property => Boolean(x) && !flagged.some((f) => f.id === x.id))];
+  const lead = pool[0];
+  const secondaryOne = pool[1];
+  const secondaryTwo = pool[2];
 
   if (!lead || !secondaryOne || !secondaryTwo) return null;
+
+  const fmt = (p: Property) => {
+    const r = formatPropertyRentDisplay(p.rent, p.rentBand);
+    return r.showPerMonth ? `${r.primary} / mo` : r.primary;
+  };
 
   return (
     <>
@@ -65,10 +76,10 @@ export function SignatureShowcase({ properties, onOpenProperty }: SignatureShowc
             {/* Large Primary Feature */}
             <motion.button
               type="button"
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 12 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              viewport={{ once: true, amount: 0.02, margin: '120px' }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
               onClick={() => onOpenProperty(lead.id)}
               className="group editorial-frame relative flex min-h-[420px] flex-col justify-end overflow-hidden rounded-xl bg-espresso-dark text-left shadow-[0_14px_38px_rgba(35,31,29,0.12)] lg:col-span-7 lg:min-h-[540px] cursor-pointer"
             >
@@ -92,7 +103,7 @@ export function SignatureShowcase({ properties, onOpenProperty }: SignatureShowc
                   {lead.title}
                 </h3>
                 <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm font-normal text-white/85 tabular-nums">
-                  <span>{formatRent(lead.rent)} / mo</span>
+                  <span>{fmt(lead)}</span>
                   <span aria-hidden="true">·</span>
                   <span>{lead.bhk}</span>
                   <span aria-hidden="true">·</span>
@@ -107,10 +118,10 @@ export function SignatureShowcase({ properties, onOpenProperty }: SignatureShowc
                 <motion.button
                   key={item.id}
                   type="button"
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={{ opacity: 0, y: 12 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.65, delay: idx * 0.1, ease: [0.22, 1, 0.36, 1] }}
+                  viewport={{ once: true, amount: 0.02, margin: '120px' }}
+                  transition={{ duration: 0.2, ease: 'easeOut' }}
                   onClick={() => onOpenProperty(item.id)}
                   className="group editorial-frame relative flex min-h-[258px] flex-col justify-end overflow-hidden rounded-xl bg-espresso-dark text-left shadow-[0_14px_38px_rgba(35,31,29,0.12)] cursor-pointer"
                 >
@@ -132,7 +143,7 @@ export function SignatureShowcase({ properties, onOpenProperty }: SignatureShowc
                       {item.title}
                     </h3>
                     <p className="mt-1.5 text-xs font-normal text-white/85 tabular-nums">
-                      {formatRent(item.rent)} / mo · {item.bhk} · {item.carpet}
+                      {fmt(item)} · {item.bhk} · {item.carpet}
                     </p>
                   </div>
                 </motion.button>

@@ -27,7 +27,7 @@ import {
 import type { Lead, Property, SiteSettings } from '../types';
 import {
   buildWhatsAppUrl,
-  formatRent,
+  formatPropertyRentDisplay,
   formatRentUsd,
   mapBhkToConfigOption,
   mapLocationToLeadOption,
@@ -88,6 +88,10 @@ export function PropertyDetailView({
   const [floorLevel, setFloorLevel] = useState<FloorLevel>('high');
   const [selectedSlot, setSelectedSlot] = useState<string>('Tomorrow 11 AM');
   const [costExpanded, setCostExpanded] = useState(true);
+  const [depositMonths, setDepositMonths] = useState<number>(3);
+  const [leaseTermMonths, setLeaseTermMonths] = useState<11 | 24 | 36>(11);
+  const [includeBrokerage, setIncludeBrokerage] = useState<boolean>(true);
+  const [customRentLakhs, setCustomRentLakhs] = useState<number>(property.rent > 0 ? property.rent : 3.5);
   const [showCallbackForm, setShowCallbackForm] = useState(false);
   const [tourModalOpen, setTourModalOpen] = useState(false);
 
@@ -98,7 +102,12 @@ export function PropertyDetailView({
     setFloorLevel('high');
     setSelectedSlot('Tomorrow 11 AM');
     setTourModalOpen(false);
-  }, [property.id]);
+    const parsedDep = property.rent > 0 ? Math.round(parseDepositLakhs(property.deposit, property.rent) / property.rent) : 3;
+    setDepositMonths(Math.min(6, Math.max(3, Number.isFinite(parsedDep) ? parsedDep : 3)));
+    setLeaseTermMonths(11);
+    setIncludeBrokerage(true);
+    setCustomRentLakhs(property.rent > 0 ? property.rent : 3.5);
+  }, [property.id, property.deposit, property.rent]);
 
   useEffect(() => {
     if (!lightboxOpen) {
@@ -125,14 +134,17 @@ export function PropertyDetailView({
   const photoSrc = gallery[activeSlide] || gallery[0];
   const telHref = `tel:+${sanitizePhone(settings.phone) || '919137848224'}`;
 
+  const rentDisplay = formatPropertyRentDisplay(property.rent, property.rentBand);
+  const rentTextForWa = `${rentDisplay.primary}${rentDisplay.showPerMonth ? '/mo' : ''}`;
+
   const slotWaUrl = buildWhatsAppUrl(
     settings.whatsapp,
-    `Hi Bhavin, I'd like to book a viewing for ${property.title} (${property.bhk}, ${property.location.replace(/, South Mumbai$/i, '')}) listed at ${formatRent(property.rent)}/month.\nPreferred slot: ${selectedSlot}\nRef #${property.id}`
+    `Hi Bhavin, I'd like to book a viewing for ${property.title} (${property.bhk}, ${property.location.replace(/, South Mumbai$/i, '')}) listed at ${rentTextForWa}.\nPreferred slot: ${selectedSlot}\nRef #${property.id}`
   );
 
   const tourRequestWaUrl = buildWhatsAppUrl(
     settings.whatsapp,
-    `Hi Bhavin, could you share the 30-second video walkthrough for ${property.title} (Ref #${property.id}, ${formatRent(property.rent)}/mo)?`
+    `Hi Bhavin, could you share the 30-second video walkthrough for ${property.title} (Ref #${property.id}, ${rentTextForWa})?`
   );
 
   const nextSlide = () => {
@@ -158,12 +170,18 @@ export function PropertyDetailView({
       ? gallery[Math.min(2, gallery.length - 1)]
       : gallery[0];
 
-  // Move-in cost breakdown math
-  const monthlyRent = property.rent;
-  const depositLakhs = parseDepositLakhs(property.deposit, monthlyRent);
-  const stampDutyLakhs = (monthlyRent * 11 + depositLakhs * 0.1 * (11 / 12)) * 0.0025 + 0.01;
-  const brokerageLakhs = monthlyRent;
-  const totalMoveInLakhs = monthlyRent + depositLakhs + brokerageLakhs + stampDutyLakhs;
+  // Interactive Mumbai Move-In Cost Calculator math
+  const effectiveMonthlyRent = property.rent > 0 ? property.rent : customRentLakhs;
+  const depositLakhs = effectiveMonthlyRent * depositMonths;
+  // Maharashtra Leave & License: 0.25% of (total rent + 10% notional interest on deposit p.a.)
+  const totalLeaseRentLakhs = effectiveMonthlyRent * leaseTermMonths;
+  const notionalInterestLakhs = depositLakhs * 0.1 * (leaseTermMonths / 12);
+  const stampDutyOnlyLakhs = (totalLeaseRentLakhs + notionalInterestLakhs) * 0.0025;
+  const registrationFeeLakhs = 0.01; // ₹1,000 urban municipal registration fee
+  const dhcHandlingLakhs = 0.005; // ₹500 approx. biometric / e-registration handling
+  const stampDutyTotalLakhs = stampDutyOnlyLakhs + registrationFeeLakhs + dhcHandlingLakhs;
+  const brokerageLakhs = includeBrokerage ? effectiveMonthlyRent : 0;
+  const totalMoveInLakhs = effectiveMonthlyRent + depositLakhs + brokerageLakhs + stampDutyTotalLakhs;
 
   const activeFloorView = intel.floorViews[floorLevel];
 
@@ -245,11 +263,15 @@ export function PropertyDetailView({
           <div className="text-left sm:text-right tabular-nums">
             <p className="text-xs text-muted">Monthly Rent</p>
             <p className="mt-1 font-sans text-3xl font-semibold tracking-tight text-charcoal sm:text-4xl">
-              {formatRent(property.rent)}
-              <span className="ml-1 text-sm font-normal text-muted">/ mo</span>
+              {rentDisplay.primary}
+              {rentDisplay.showPerMonth && (
+                <span className="ml-1 text-sm font-normal text-muted">/ mo</span>
+              )}
             </p>
             <p className="mt-0.5 font-sans text-xs text-muted">
-              {formatRentUsd(property.rent)} / mo est. (corporate reference)
+              {property.rent > 0
+                ? `${formatRentUsd(property.rent)} / mo est. (corporate reference)`
+                : 'Exact lease terms shared privately on inquiry'}
             </p>
           </div>
         </motion.div>
@@ -606,7 +628,7 @@ export function PropertyDetailView({
               </div>
             )}
 
-            {/* Expandable Rental Move-In Cost Breakdown */}
+            {/* Interactive Mumbai Move-In Cost Calculator */}
             <section className="overflow-hidden rounded-2xl border border-hairline bg-surface">
               <button
                 type="button"
@@ -616,10 +638,10 @@ export function PropertyDetailView({
               >
                 <div>
                   <h2 className="font-heading text-2xl font-medium text-charcoal">
-                    Rental Move-In Cost Breakdown
+                    Mumbai Move-In Cost Calculator
                   </h2>
                   <p className="mt-0.5 text-xs font-light text-muted">
-                    Estimated upfront total:{' '}
+                    Estimated upfront total ({depositMonths} mo deposit, {leaseTermMonths} mo L&amp;L):{' '}
                     <span className="font-sans font-semibold text-charcoal tabular-nums">
                       {formatLakhsCurrency(totalMoveInLakhs)}
                     </span>
@@ -634,30 +656,132 @@ export function PropertyDetailView({
 
               {costExpanded && (
                 <div className="border-t border-hairline px-6 pb-6 pt-5 sm:px-8">
+                  <div className="mb-6 grid gap-5 rounded-xl border border-hairline/80 bg-alabaster/60 p-4 sm:grid-cols-2">
+                    <div>
+                      <div className="flex items-center justify-between text-xs">
+                        <label htmlFor="move-in-deposit-slider" className="font-medium text-charcoal">
+                          Security Deposit
+                        </label>
+                        <span className="font-sans font-semibold text-bronze tabular-nums">
+                          {depositMonths} Months
+                        </span>
+                      </div>
+                      <input
+                        id="move-in-deposit-slider"
+                        type="range"
+                        min={3}
+                        max={6}
+                        step={1}
+                        value={depositMonths}
+                        onChange={(e) => setDepositMonths(Number(e.target.value))}
+                        className="luxury-slider mt-3 w-full"
+                      />
+                      <div className="mt-2 flex justify-between gap-1.5">
+                        {[3, 4, 5, 6].map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setDepositMonths(m)}
+                            className={`flex-1 rounded-md border py-1 text-[11px] font-medium tabular-nums cursor-pointer transition-colors ${
+                              depositMonths === m
+                                ? 'border-charcoal bg-charcoal text-white'
+                                : 'border-hairline bg-surface text-muted hover:border-bronze hover:text-charcoal'
+                            }`}
+                          >
+                            {m}m
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-medium text-charcoal">Leave &amp; License Tenure</p>
+                        <div className="mt-2 flex gap-1.5">
+                          {([11, 24, 36] as const).map((term) => (
+                            <button
+                              key={term}
+                              type="button"
+                              onClick={() => setLeaseTermMonths(term)}
+                              className={`flex-1 rounded-md border py-1.5 text-[11px] font-medium tabular-nums cursor-pointer transition-colors ${
+                                leaseTermMonths === term
+                                  ? 'border-charcoal bg-charcoal text-white'
+                                  : 'border-hairline bg-surface text-muted hover:border-bronze hover:text-charcoal'
+                              }`}
+                            >
+                              {term} mo
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="inline-flex items-center gap-2 text-xs text-charcoal cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={includeBrokerage}
+                          onChange={(e) => setIncludeBrokerage(e.target.checked)}
+                          className="accent-forest cursor-pointer"
+                        />
+                        Include Standard Brokerage (1 month rent)
+                      </label>
+                    </div>
+
+                    {property.rent <= 0 && (
+                      <div className="border-t border-hairline/80 pt-3 sm:col-span-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <label htmlFor="custom-rent-estimate" className="font-medium text-charcoal">
+                            Estimate using sample monthly rent
+                          </label>
+                          <span className="font-sans font-semibold text-charcoal tabular-nums">
+                            {formatLakhsCurrency(customRentLakhs)} / mo
+                          </span>
+                        </div>
+                        <input
+                          id="custom-rent-estimate"
+                          type="range"
+                          min={1}
+                          max={25}
+                          step={0.5}
+                          value={customRentLakhs}
+                          onChange={(e) => setCustomRentLakhs(Number(e.target.value))}
+                          className="luxury-slider mt-2 w-full"
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   <div className="space-y-3 text-sm tabular-nums">
                     <div className="flex items-center justify-between">
                       <span className="text-muted">First Month&apos;s Rent</span>
-                      <span className="font-medium text-charcoal">{formatLakhsCurrency(monthlyRent)}</span>
+                      <span className="font-medium text-charcoal">{formatLakhsCurrency(effectiveMonthlyRent)}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-muted">Refundable Security Deposit ({property.deposit})</span>
+                      <span className="text-muted">Refundable Security Deposit ({depositMonths} months)</span>
                       <span className="font-medium text-charcoal">{formatLakhsCurrency(depositLakhs)}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-muted">Standard Brokerage (1 month)</span>
+                      <span className="text-muted">Brokerage (1 month)</span>
                       <span className="font-medium text-charcoal">{formatLakhsCurrency(brokerageLakhs)}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-muted">Approx. Stamp Duty &amp; Registration (11 mo)</span>
-                      <span className="font-medium text-charcoal">{formatLakhsCurrency(stampDutyLakhs)}</span>
+                      <span className="text-muted">MH Leave &amp; License Stamp Duty (0.25% est.)</span>
+                      <span className="font-medium text-charcoal">{formatLakhsCurrency(stampDutyOnlyLakhs)}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">Registration &amp; Biometric Handling (est.)</span>
+                      <span className="font-medium text-charcoal">
+                        {formatLakhsCurrency(registrationFeeLakhs + dhcHandlingLakhs)}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between border-t border-hairline pt-3.5 text-base">
-                      <span className="font-medium text-charcoal">Total Move-In Cost</span>
+                      <span className="font-medium text-charcoal">Estimated Total Move-In Cost</span>
                       <span className="font-sans text-xl font-semibold text-charcoal">
                         {formatLakhsCurrency(totalMoveInLakhs)}
                       </span>
                     </div>
                   </div>
+                  <p className="mt-3 text-[11px] font-light text-muted">
+                    Calculated using Maharashtra Leave &amp; License formula (0.25% on total rent + 10% notional deposit interest, plus ₹1,000 registration &amp; ₹500 handling). Indicative only.
+                  </p>
                 </div>
               )}
             </section>
@@ -800,7 +924,7 @@ export function PropertyDetailView({
                     defaultBudget={mapRentToBudgetOption(property.rent)}
                     defaultMessage={`Inquiring about ID: ${property.id} - ${property.title} (${property.bhk}) in ${property.location}`}
                     submitLabel="Request Callback"
-                    onSubmitLead={onSubmitLead}
+                    onSubmitLead={(lead) => onSubmitLead({ ...lead, leadType: 'Property Inquiry' })}
                   />
                 </div>
               )}

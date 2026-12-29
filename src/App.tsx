@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
-import { ArrowRight, Download, Heart, Instagram, Lock, MessageCircle, Scale } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Download, Heart, Instagram, Lock, MessageCircle, Scale, X } from 'lucide-react';
 import type {
   AppRoute,
   BlogPost,
@@ -13,25 +13,11 @@ import type {
   SiteSettings,
   Testimonial,
 } from './types';
-import {
-  loadBlogs,
-  loadClosings,
-  loadLeads,
-  loadProperties,
-  loadSavedIds,
-  loadSettings,
-  loadTestimonials,
-  resetDefaultData,
-  saveBlogs,
-  saveClosings,
-  saveLeads,
-  saveProperties,
-  saveSavedIds,
-  saveSettings,
-  saveTestimonials,
-} from './utils/storage';
-import { buildWhatsAppUrl, formatDateLong, formatRent, INSTAGRAM_HANDLE, INSTAGRAM_URL } from './utils/format';
-import { FOUNDER_PORTRAIT_IMAGE } from './utils/propertyImages';
+import { loadSavedIds, saveSavedIds } from './utils/storage';
+import { cmsRepository } from './services/cmsRepository';
+import { buildWhatsAppUrl, formatDateLong, sanitizePhone } from './utils/format';
+import { getPropertyIntelligence } from './utils/propertyIntel';
+import { resolveSiteCopy } from './data/siteDefaults';
 import { Header } from './components/Header';
 import { CinematicHero } from './components/CinematicHero';
 import { SignatureShowcase } from './components/SignatureShowcase';
@@ -40,6 +26,7 @@ import { NeighborhoodGuide } from './components/NeighborhoodGuide';
 import { PropertyCard } from './components/PropertyCard';
 import { PropertyDetailView } from './components/PropertyDetailView';
 import { RhythmMatchmaker } from './components/RhythmMatchmaker';
+import { LandlordFunnelModal, LandlordFunnelSection } from './components/LandlordFunnel';
 import { RecentlyLeasedStrip } from './components/RecentlyLeasedStrip';
 import { MatchmakerSection } from './components/MatchmakerSection';
 import { BlogListView, BlogPostView } from './components/BlogViews';
@@ -54,6 +41,8 @@ import { AIConciergeDrawer } from './components/AIConciergeDrawer';
 type FilterValue = 'all' | PropertyCategory;
 type SortValue = 'curated' | 'rent-asc' | 'rent-desc' | 'area-desc';
 type LeaseMode = 'resident' | 'corporate';
+type BudgetBandFilter = 'all' | '0-2' | '2-4' | '4-8' | '8+';
+type FurnishingFilter = 'all' | 'Bare Shell' | 'Semi-Furnished' | 'Furnished';
 
 const FILTER_TABS: { value: FilterValue; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -71,20 +60,28 @@ function parseCarpetArea(carpet: string): number {
   return Number.isFinite(num) ? num : 0;
 }
 
+function isAdminPortalUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const hash = window.location.hash.replace(/\/+$/, '');
+  return path === '/admin-portal' || hash === '#/admin-portal';
+}
+
 function getInitialRoute(): AppRoute {
-  if (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/admin') {
-    return { view: 'admin' };
+  if (isAdminPortalUrl()) {
+    return { view: 'admin-portal' };
   }
   return { view: 'home' };
 }
 
 export default function App() {
-  const [properties, setProperties] = useState<Property[]>(() => loadProperties());
-  const [blogs, setBlogs] = useState<BlogPost[]>(() => loadBlogs());
-  const [leads, setLeads] = useState<Lead[]>(() => loadLeads());
-  const [settings, setSettings] = useState<SiteSettings>(() => loadSettings());
-  const [closings, setClosings] = useState<ClosedMandate[]>(() => loadClosings());
-  const [testimonials, setTestimonials] = useState<Testimonial[]>(() => loadTestimonials());
+  const [initialCms] = useState(() => cmsRepository.loadAll());
+  const [properties, setProperties] = useState<Property[]>(initialCms.properties);
+  const [blogs, setBlogs] = useState<BlogPost[]>(initialCms.blogs);
+  const [leads, setLeads] = useState<Lead[]>(initialCms.leads);
+  const [settings, setSettings] = useState<SiteSettings>(initialCms.settings);
+  const [closings, setClosings] = useState<ClosedMandate[]>(initialCms.closings);
+  const [testimonials, setTestimonials] = useState<Testimonial[]>(initialCms.testimonials);
   const [authToken, setAuthToken] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [savedIds, setSavedIds] = useState<string[]>(() => loadSavedIds().slice(0, MAX_COMPARE_COUNT));
@@ -92,6 +89,12 @@ export default function App() {
   const [compareOpen, setCompareOpen] = useState(false);
   const [lookbookOpen, setLookbookOpen] = useState(false);
   const [aiConciergeOpen, setAiConciergeOpen] = useState(false);
+  const [landlordModalOpen, setLandlordModalOpen] = useState(false);
+  const [privateModalOpen, setPrivateModalOpen] = useState(false);
+  const [privateName, setPrivateName] = useState('');
+  const [privatePhone, setPrivatePhone] = useState('');
+  const [privatePref, setPrivatePref] = useState('');
+  const [privateSaved, setPrivateSaved] = useState(false);
 
   const [route, setRoute] = useState<AppRoute>(() => getInitialRoute());
   const [leaseMode, setLeaseMode] = useState<LeaseMode>('resident');
@@ -99,6 +102,10 @@ export default function App() {
   const [localityFilter, setLocalityFilter] = useState<string>('all');
   const [neighborhoodFilter, setNeighborhoodFilter] = useState<string | null>(null);
   const [maxRentFilter, setMaxRentFilter] = useState<string>('all');
+  const [budgetBandFilter, setBudgetBandFilter] = useState<BudgetBandFilter>('all');
+  const [furnishingFilter, setFurnishingFilter] = useState<FurnishingFilter>('all');
+  const [seaViewOnly, setSeaViewOnly] = useState(false);
+  const [petFriendlyOnly, setPetFriendlyOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortValue>('curated');
   const [showAllListings, setShowAllListings] = useState(false);
 
@@ -106,27 +113,27 @@ export default function App() {
   const smoothProgress = useSpring(scrollYProgress, { stiffness: 180, damping: 28, restDelta: 0.001 });
 
   useEffect(() => {
-    saveProperties(properties);
+    cmsRepository.saveProperties(properties);
   }, [properties]);
 
   useEffect(() => {
-    saveBlogs(blogs);
+    cmsRepository.saveBlogs(blogs);
   }, [blogs]);
 
   useEffect(() => {
-    saveLeads(leads);
+    cmsRepository.saveLeads(leads);
   }, [leads]);
 
   useEffect(() => {
-    saveSettings(settings);
+    cmsRepository.saveSettings(settings);
   }, [settings]);
 
   useEffect(() => {
-    saveClosings(closings);
+    cmsRepository.saveClosings(closings);
   }, [closings]);
 
   useEffect(() => {
-    saveTestimonials(testimonials);
+    cmsRepository.saveTestimonials(testimonials);
   }, [testimonials]);
 
   useEffect(() => {
@@ -134,21 +141,35 @@ export default function App() {
   }, [savedIds]);
 
   useEffect(() => {
-    const onPopState = () => {
-      if (window.location.pathname.replace(/\/+$/, '') === '/admin') {
-        setRoute({ view: 'admin' });
+    let robotsMeta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    if (!robotsMeta) {
+      robotsMeta = document.createElement('meta');
+      robotsMeta.name = 'robots';
+      document.head.appendChild(robotsMeta);
+    }
+    robotsMeta.content = route.view === 'admin-portal' ? 'noindex, nofollow' : 'index, follow';
+  }, [route.view]);
+
+  useEffect(() => {
+    const syncRouteFromUrl = () => {
+      if (isAdminPortalUrl()) {
+        setRoute({ view: 'admin-portal' });
       } else {
         setRoute({ view: 'home' });
       }
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('popstate', syncRouteFromUrl);
+    window.addEventListener('hashchange', syncRouteFromUrl);
+    return () => {
+      window.removeEventListener('popstate', syncRouteFromUrl);
+      window.removeEventListener('hashchange', syncRouteFromUrl);
+    };
   }, []);
 
   const navigate = (nextRoute: AppRoute, sectionId?: string) => {
     setRoute(nextRoute);
-    const targetPath = nextRoute.view === 'admin' ? '/admin' : '/';
-    if (window.location.pathname !== targetPath) {
+    const targetPath = nextRoute.view === 'admin-portal' ? '/admin-portal' : '/';
+    if (window.location.pathname !== targetPath || (nextRoute.view !== 'admin-portal' && window.location.hash)) {
       window.history.pushState({}, '', targetPath);
     }
 
@@ -205,11 +226,16 @@ export default function App() {
   const handleSubmitLead = (input: Omit<Lead, 'id' | 'createdAt' | 'status'>) => {
     const newLead: Lead = {
       ...input,
+      leadType: input.leadType || 'Curated Shortlist',
+      internalNotes: input.internalNotes || '',
       id: `lead-${Date.now()}`,
       createdAt: new Date().toISOString(),
       status: 'New',
     };
     setLeads((prev) => [newLead, ...prev]);
+    if (cmsRepository.submitLeadRemote) {
+      void cmsRepository.submitLeadRemote(newLead);
+    }
   };
 
   const handleSaveProperty = (prop: Property) => {
@@ -221,6 +247,25 @@ export default function App() {
         return next;
       }
       return [prop, ...prev];
+    });
+  };
+
+  const handleQuickUpdateProperty = (id: string, patch: Partial<Property>) => {
+    setProperties((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, ...patch } : p))
+    );
+  };
+
+  const handleReorderProperty = (id: string, direction: 'up' | 'down') => {
+    setProperties((prev) => {
+      const idx = prev.findIndex((p) => p.id === id);
+      if (idx < 0) return prev;
+      const target = direction === 'up' ? idx - 1 : idx + 1;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return next.map((item, i) => ({ ...item, sortOrder: i }));
     });
   };
 
@@ -255,26 +300,31 @@ export default function App() {
     setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
   };
 
+  const handleUpdateLeadNotes = (id: string, internalNotes: string) => {
+    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, internalNotes } : l)));
+  };
+
   const handleDeleteLead = (id: string) => {
     setLeads((prev) => prev.filter((l) => l.id !== id));
   };
 
   const handleResetDefaults = () => {
-    resetDefaultData();
-    setProperties(loadProperties());
-    setBlogs(loadBlogs());
-    setSettings(loadSettings());
-    setClosings(loadClosings());
-    setTestimonials(loadTestimonials());
+    const snap = cmsRepository.resetDefaults();
+    setProperties(snap.properties);
+    setBlogs(snap.blogs);
+    setSettings(snap.settings);
+    setClosings(snap.closings);
+    setTestimonials(snap.testimonials);
   };
 
   const handleImportBackup = (data: SiteBackupData) => {
-    setProperties(data.properties);
-    setBlogs(data.blogs);
-    setLeads(data.leads);
-    setSettings(data.settings);
-    setClosings(data.closings);
-    setTestimonials(data.testimonials);
+    const snap = cmsRepository.importBackup(data);
+    setProperties(snap.properties);
+    setBlogs(snap.blogs);
+    setLeads(snap.leads);
+    setSettings(snap.settings);
+    setClosings(snap.closings);
+    setTestimonials(snap.testimonials);
   };
 
   const handleAdminLogout = () => {
@@ -293,22 +343,38 @@ export default function App() {
     [properties]
   );
 
+  const availableProperties = useMemo(
+    () =>
+      publishedProperties.filter(
+        (p) => p.availability !== 'Recently Leased' && p.availability !== 'Rented'
+      ),
+    [publishedProperties]
+  );
+
+  const recentlyLeasedProperties = useMemo(
+    () =>
+      publishedProperties.filter(
+        (p) => p.availability === 'Recently Leased' || p.availability === 'Rented'
+      ),
+    [publishedProperties]
+  );
+
   const savedProperties = useMemo(
-    () => publishedProperties.filter((p) => savedIds.includes(p.id)).slice(0, MAX_COMPARE_COUNT),
-    [publishedProperties, savedIds]
+    () => availableProperties.filter((p) => savedIds.includes(p.id)).slice(0, MAX_COMPARE_COUNT),
+    [availableProperties, savedIds]
   );
 
   const localities = useMemo(() => {
     const set = new Set<string>();
-    publishedProperties.forEach((p) => {
+    availableProperties.forEach((p) => {
       const short = p.location.replace(/, South Mumbai$/i, '').trim();
       if (short) set.add(short);
     });
     return Array.from(set).sort();
-  }, [publishedProperties]);
+  }, [availableProperties]);
 
   const filteredProperties = useMemo(() => {
-    const base = publishedProperties.filter((p) => {
+    const base = availableProperties.filter((p) => {
       if (filter !== 'all' && p.category !== filter) return false;
       if (neighborhoodFilter && !p.location.toLowerCase().includes(neighborhoodFilter)) return false;
       if (localityFilter !== 'all') {
@@ -316,36 +382,60 @@ export default function App() {
         if (short !== localityFilter) return false;
       }
       if (maxRentFilter !== 'all' && p.rent > parseFloat(maxRentFilter)) return false;
+      if (budgetBandFilter !== 'all') {
+        const r = p.rent;
+        if (budgetBandFilter === '0-2' && (r <= 0 || r > 2)) return false;
+        if (budgetBandFilter === '2-4' && (r < 2 || r > 4)) return false;
+        if (budgetBandFilter === '4-8' && (r < 4 || r > 8)) return false;
+        if (budgetBandFilter === '8+' && r > 0 && r < 8) return false;
+      }
+      if (furnishingFilter !== 'all' && p.furnishing !== furnishingFilter) return false;
+      if (seaViewOnly || petFriendlyOnly) {
+        const intel = getPropertyIntelligence(p);
+        if (seaViewOnly && !intel.seaView) return false;
+        if (petFriendlyOnly && !intel.petFriendly) return false;
+      }
       return true;
     });
 
-    if (sortBy === 'rent-asc') return [...base].sort((a, b) => a.rent - b.rent);
+    if (sortBy === 'rent-asc') return [...base].sort((a, b) => (a.rent || 999) - (b.rent || 999));
     if (sortBy === 'rent-desc') return [...base].sort((a, b) => b.rent - a.rent);
     if (sortBy === 'area-desc')
       return [...base].sort((a, b) => parseCarpetArea(b.carpet) - parseCarpetArea(a.carpet));
     return base;
-  }, [publishedProperties, filter, localityFilter, neighborhoodFilter, maxRentFilter, sortBy]);
+  }, [
+    availableProperties,
+    filter,
+    localityFilter,
+    neighborhoodFilter,
+    maxRentFilter,
+    budgetBandFilter,
+    furnishingFilter,
+    seaViewOnly,
+    petFriendlyOnly,
+    sortBy,
+  ]);
 
   const isFiltering =
     filter !== 'all' ||
     localityFilter !== 'all' ||
     neighborhoodFilter !== null ||
     maxRentFilter !== 'all' ||
+    budgetBandFilter !== 'all' ||
+    furnishingFilter !== 'all' ||
+    seaViewOnly ||
+    petFriendlyOnly ||
     sortBy !== 'curated';
   const displayedProperties =
     isFiltering || showAllListings
       ? filteredProperties
       : filteredProperties.slice(0, INITIAL_VISIBLE_COUNT);
 
-  const rentSpectrum = useMemo(() => {
-    const rents = publishedProperties.map((p) => p.rent).filter((r) => r > 0);
-    if (rents.length === 0) return '₹0.3L–₹7L';
-    return `${formatRent(Math.min(...rents))}–${formatRent(Math.max(...rents))}`;
-  }, [publishedProperties]);
+  const siteCopy = useMemo(() => resolveSiteCopy(settings), [settings]);
 
   const offMarketWaUrl = buildWhatsAppUrl(
     settings.whatsapp,
-    "Hi Bhavin, I'd like to request your Private Off-Market Portfolio for discreet ₹3L+ sea-facing residences in South Mumbai."
+    siteCopy.offMarketWhatsappMsg
   );
 
   const activeProperty =
@@ -359,7 +449,7 @@ export default function App() {
   return (
     <div className="linen-grain min-h-screen bg-alabaster text-charcoal">
       {/* Burnished Bronze Scroll Progress Hairline */}
-      {route.view !== 'admin' && (
+      {route.view !== 'admin-portal' && (
         <motion.div
           style={{ scaleX: smoothProgress, transformOrigin: 'left' }}
           aria-hidden="true"
@@ -367,7 +457,7 @@ export default function App() {
         />
       )}
 
-      {!(route.view === 'admin' && !authToken) && (
+      {route.view !== 'admin-portal' && (
         <Header
           settings={settings}
           route={route}
@@ -406,15 +496,151 @@ export default function App() {
 
       <AIConciergeDrawer
         open={aiConciergeOpen}
-        properties={publishedProperties}
+        properties={availableProperties}
         settings={settings}
         onClose={() => setAiConciergeOpen(false)}
         onOpenProperty={(id) => navigate({ view: 'property', id })}
       />
 
+      <LandlordFunnelModal
+        open={landlordModalOpen}
+        settings={settings}
+        onClose={() => setLandlordModalOpen(false)}
+        onSubmitLead={handleSubmitLead}
+      />
+
+      <AnimatePresence>
+        {privateModalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Request private pocket listings"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setPrivateModalOpen(false)}
+              className="absolute inset-0 bg-espresso-dark/75 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              className="relative z-10 w-full max-w-md rounded-2xl border border-hairline bg-surface p-6 shadow-2xl sm:p-8"
+            >
+              <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium text-bronze">
+                    <Lock className="h-3.5 w-3.5" />
+                    Private Pocket Desk
+                  </p>
+                  <h2 className="mt-1 font-heading text-3xl font-medium text-charcoal">
+                    Unlock Off-Market Homes
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPrivateModalOpen(false)}
+                  aria-label="Close modal"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline text-charcoal hover:border-bronze cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSubmitLead({
+                    name: privateName.trim() || 'Private Portfolio Client',
+                    phone: sanitizePhone(privatePhone) || 'Not provided',
+                    email: '',
+                    location: 'South Mumbai Off-Market',
+                    config: 'Confidential Brief',
+                    budget: '₹3L+',
+                    source: 'Private Portfolio Banner',
+                    leadType: 'Private Portfolio',
+                    message: privatePref.trim() || 'Requested unlisted pocket mandates',
+                  });
+                  setPrivateSaved(true);
+                }}
+                className="mt-5 space-y-4"
+              >
+                <input
+                  type="text"
+                  value={privateName}
+                  onChange={(e) => {
+                    setPrivateName(e.target.value);
+                    setPrivateSaved(false);
+                  }}
+                  placeholder="Your name"
+                  className="w-full rounded-lg border border-hairline bg-alabaster px-3.5 py-2.5 text-sm text-charcoal focus:border-forest focus:outline-none"
+                />
+                <input
+                  type="tel"
+                  value={privatePhone}
+                  onChange={(e) => {
+                    setPrivatePhone(e.target.value);
+                    setPrivateSaved(false);
+                  }}
+                  placeholder="WhatsApp number (10 digits)"
+                  className="w-full rounded-lg border border-hairline bg-alabaster px-3.5 py-2.5 text-sm text-charcoal tabular-nums focus:border-forest focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={privatePref}
+                  onChange={(e) => {
+                    setPrivatePref(e.target.value);
+                    setPrivateSaved(false);
+                  }}
+                  placeholder="Preferred tower, BHK, or budget (optional)"
+                  className="w-full rounded-lg border border-hairline bg-alabaster px-3.5 py-2.5 text-sm text-charcoal focus:border-forest focus:outline-none"
+                />
+                {privateSaved ? (
+                  <div className="space-y-2.5 rounded-xl border border-forest/20 bg-forest/5 p-3.5">
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-forest">
+                      <CheckCircle2 className="h-4 w-4" />
+                      Request logged privately with Bhavin.
+                    </p>
+                    <a
+                      href={offMarketWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-forest px-5 py-2.5 text-xs font-medium text-white hover:bg-forest-hover"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Continue on WhatsApp Now
+                    </a>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="submit"
+                      className="w-full rounded-full bg-charcoal px-5 py-3 text-sm font-medium text-white hover:bg-forest cursor-pointer"
+                    >
+                      Request Confidential Shortlist
+                    </button>
+                    <a
+                      href={offMarketWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-1.5 py-2 text-xs font-medium text-bronze hover:underline"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Or message directly on WhatsApp
+                    </a>
+                  </div>
+                )}
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* Minimalist Floating Shortlist Compare Bar (appears when 1–3 flats are shortlisted) */}
       <AnimatePresence>
-        {route.view !== 'admin' && savedProperties.length > 0 && (
+        {route.view !== 'admin-portal' && savedProperties.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -456,13 +682,13 @@ export default function App() {
       </AnimatePresence>
 
       {/* Single compact translucent AI Finder button (hidden on mobile property detail so Call/WhatsApp bar stays clean) */}
-      {route.view !== 'admin' && (
+      {route.view !== 'admin-portal' && (
         <div className={route.view === 'property' ? 'hidden sm:block' : ''}>
           <WhatsAppWidget onOpenAiConcierge={() => setAiConciergeOpen(true)} />
         </div>
       )}
 
-      {route.view === 'admin' && (
+      {route.view === 'admin-portal' && (
         <AdminDashboard
           properties={properties}
           blogs={blogs}
@@ -478,11 +704,14 @@ export default function App() {
           }}
           onLogout={handleAdminLogout}
           onSaveProperty={handleSaveProperty}
+          onQuickUpdateProperty={handleQuickUpdateProperty}
+          onReorderProperty={handleReorderProperty}
           onDeleteProperty={handleDeleteProperty}
           onTogglePropertyFeatured={handleToggleFeatured}
           onSaveBlog={handleSaveBlog}
           onDeleteBlog={handleDeleteBlog}
           onUpdateLeadStatus={handleUpdateLeadStatus}
+          onUpdateLeadNotes={handleUpdateLeadNotes}
           onDeleteLead={handleDeleteLead}
           onSaveSettings={setSettings}
           onSaveClosings={setClosings}
@@ -537,31 +766,40 @@ export default function App() {
           <main>
             {/* 1. Full-Bleed 6-Slide Cinematic Hero (Zero Numbers) */}
             <CinematicHero
-              properties={publishedProperties}
+              properties={availableProperties}
               settings={settings}
               onOpenProperty={(id) => navigate({ view: 'property', id })}
+              onExploreListings={() => navigate({ view: 'home' }, 'listings')}
+              onStartMatchmaker={() => navigate({ view: 'home' }, 'matchmaker')}
               onQuickSearch={handleQuickSearch}
             />
 
             {/* 1b. Iconic Towers Ticker & Signature Addresses (Zero Numbers) */}
             <SignatureShowcase
-              properties={publishedProperties}
+              properties={availableProperties}
               onOpenProperty={(id) => navigate({ view: 'property', id })}
             />
 
             {/* 1c. Inside South Mumbai · 9:16 Reels Horizontal Inertia Carousel */}
-            <ReelsShowcase
-              properties={publishedProperties}
-              settings={settings}
-              onOpenProperty={(id) => navigate({ view: 'property', id })}
-            />
+            {siteCopy.sections.reels && (
+              <ReelsShowcase
+                properties={availableProperties}
+                settings={settings}
+                savedIds={savedIds}
+                onToggleSave={toggleSaveProperty}
+                onOpenProperty={(id) => navigate({ view: 'property', id })}
+              />
+            )}
 
-            {/* 2. Explore by Micro-Market (6 Enclaves including Lower Parel & Colaba) */}
-            <NeighborhoodGuide
-              properties={publishedProperties}
-              activeArea={neighborhoodFilter}
-              onSelectArea={handleSelectNeighborhood}
-            />
+            {/* 2. Explore by Micro-Market */}
+            {siteCopy.sections.neighborhoods && (
+              <NeighborhoodGuide
+                properties={availableProperties}
+                settings={settings}
+                activeArea={neighborhoodFilter}
+                onSelectArea={handleSelectNeighborhood}
+              />
+            )}
 
             {/* 3. Dual-Mode Listings Grid */}
             <section id="listings" className="border-t border-hairline py-24 sm:py-28">
@@ -615,10 +853,10 @@ export default function App() {
                 <div className="flex flex-col items-start justify-between gap-6 border-b border-hairline pb-8 lg:flex-row lg:items-end">
                   <div>
                     <p className="text-xs font-medium tracking-wide text-bronze">
-                      Selected Residences
+                      {siteCopy.listingsEyebrow}
                     </p>
                     <h2 className="mt-2 font-heading text-4xl font-normal tracking-tight text-charcoal sm:text-5xl">
-                      Available <span className="italic">Portfolios</span>
+                      {siteCopy.listingsTitle}
                     </h2>
                   </div>
 
@@ -693,8 +931,95 @@ export default function App() {
                   </div>
                 </div>
 
+                {/* Secondary Refinement Row: Budget Range, Furnishing, Sea View, Pet-Friendly */}
+                <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                  <select
+                    aria-label="Filter by budget range"
+                    value={budgetBandFilter}
+                    onChange={(e) => {
+                      setBudgetBandFilter(e.target.value as BudgetBandFilter);
+                      setMaxRentFilter('all');
+                      setShowAllListings(false);
+                    }}
+                    className="rounded-full border border-hairline bg-surface px-4 py-2 text-xs font-medium text-charcoal focus:border-bronze focus:outline-none cursor-pointer"
+                  >
+                    <option value="all">Budget: Any Range</option>
+                    <option value="0-2">Under ₹2L / mo</option>
+                    <option value="2-4">₹2L – ₹4L / mo</option>
+                    <option value="4-8">₹4L – ₹8L / mo</option>
+                    <option value="8+">₹8L+ / mo &amp; On Request</option>
+                  </select>
+
+                  <select
+                    aria-label="Filter by furnishing"
+                    value={furnishingFilter}
+                    onChange={(e) => {
+                      setFurnishingFilter(e.target.value as FurnishingFilter);
+                      setShowAllListings(false);
+                    }}
+                    className="rounded-full border border-hairline bg-surface px-4 py-2 text-xs font-medium text-charcoal focus:border-bronze focus:outline-none cursor-pointer"
+                  >
+                    <option value="all">Furnishing: Any</option>
+                    <option value="Furnished">Fully Furnished</option>
+                    <option value="Semi-Furnished">Semi-Furnished</option>
+                    <option value="Bare Shell">Bare Shell</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    aria-pressed={seaViewOnly}
+                    onClick={() => {
+                      setSeaViewOnly((v) => !v);
+                      setShowAllListings(false);
+                    }}
+                    className={`rounded-full border px-4 py-2 text-xs font-medium cursor-pointer transition-colors ${
+                      seaViewOnly
+                        ? 'border-charcoal bg-charcoal text-white'
+                        : 'border-hairline bg-surface text-charcoal hover:border-bronze'
+                    }`}
+                  >
+                    Sea View
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={petFriendlyOnly}
+                    onClick={() => {
+                      setPetFriendlyOnly((v) => !v);
+                      setShowAllListings(false);
+                    }}
+                    className={`rounded-full border px-4 py-2 text-xs font-medium cursor-pointer transition-colors ${
+                      petFriendlyOnly
+                        ? 'border-charcoal bg-charcoal text-white'
+                        : 'border-hairline bg-surface text-charcoal hover:border-bronze'
+                    }`}
+                  >
+                    Pet-Friendly
+                  </button>
+
+                  {isFiltering && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilter('all');
+                        setLocalityFilter('all');
+                        setNeighborhoodFilter(null);
+                        setMaxRentFilter('all');
+                        setBudgetBandFilter('all');
+                        setFurnishingFilter('all');
+                        setSeaViewOnly(false);
+                        setPetFriendlyOnly(false);
+                        setSortBy('curated');
+                      }}
+                      className="ml-auto text-xs font-medium text-muted underline underline-offset-4 hover:text-charcoal cursor-pointer"
+                    >
+                      Clear all filters
+                    </button>
+                  )}
+                </div>
+
                 {(neighborhoodFilter || maxRentFilter !== 'all') && (
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                       {neighborhoodFilter && (
                         <span>
@@ -713,16 +1038,6 @@ export default function App() {
                         </span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNeighborhoodFilter(null);
-                        setMaxRentFilter('all');
-                      }}
-                      className="underline underline-offset-4 hover:text-charcoal cursor-pointer"
-                    >
-                      Clear active filters
-                    </button>
                   </div>
                 )}
 
@@ -738,6 +1053,10 @@ export default function App() {
                         setLocalityFilter('all');
                         setNeighborhoodFilter(null);
                         setMaxRentFilter('all');
+                        setBudgetBandFilter('all');
+                        setFurnishingFilter('all');
+                        setSeaViewOnly(false);
+                        setPetFriendlyOnly(false);
                         setSortBy('curated');
                       }}
                       className="mt-4 text-sm font-medium text-forest underline underline-offset-4 hover:text-bronze cursor-pointer"
@@ -750,14 +1069,10 @@ export default function App() {
                     {displayedProperties.map((property, idx) => (
                       <motion.div
                         key={property.id}
-                        initial={{ opacity: 0, y: 20, clipPath: 'inset(14% 0% 0% 0% round 12px)' }}
-                        whileInView={{ opacity: 1, y: 0, clipPath: 'inset(0% 0% 0% 0% round 12px)' }}
-                        viewport={{ once: true, amount: 0.12 }}
-                        transition={{
-                          duration: 0.62,
-                          delay: Math.min(idx % 3, 2) * 0.07,
-                          ease: [0.22, 1, 0.36, 1],
-                        }}
+                        initial={{ opacity: 0, y: 10 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        viewport={{ once: true, amount: 0.02, margin: '120px' }}
+                        transition={{ duration: 0.2, ease: 'easeOut' }}
                       >
                         <PropertyCard
                           property={property}
@@ -790,152 +1105,163 @@ export default function App() {
             </section>
 
             {/* 4. Interactive 3-Step Matchmaker Quiz */}
-            <RhythmMatchmaker
-              properties={publishedProperties}
-              settings={settings}
-              onOpenProperty={(id) => navigate({ view: 'property', id })}
-            />
+            {siteCopy.sections.matchmaker && (
+              <RhythmMatchmaker
+                properties={availableProperties}
+                settings={settings}
+                onOpenProperty={(id) => navigate({ view: 'property', id })}
+                onSubmitLead={handleSubmitLead}
+              />
+            )}
 
             {/* 5. Off-Market / Private Pocket Listings Dark Espresso Banner */}
-            <section className="linen-grain bg-espresso-dark py-22 text-white sm:py-26">
-              <div className="relative z-10 mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 px-5 sm:px-8 lg:flex-row lg:items-center">
-                <div className="max-w-2xl">
-                  <p className="inline-flex items-center gap-2 text-xs font-medium text-bronze-soft">
-                    <Lock className="h-3.5 w-3.5" />
-                    Private Pocket Listings
-                  </p>
-                  <h2 className="mt-3 font-heading text-3xl font-normal leading-snug text-white sm:text-4xl">
-                    Looking for something ultra-discreet? Many of our{' '}
-                    <span className="font-sans font-normal tabular-nums text-[#f0dfd0]">₹3L+</span>{' '}
-                    sea-facing residences aren&apos;t listed publicly.
-                  </h2>
+            {siteCopy.sections.offMarket && (
+              <section className="linen-grain bg-espresso-dark py-22 text-white sm:py-26">
+                <div className="relative z-10 mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 px-5 sm:px-8 lg:flex-row lg:items-center">
+                  <div className="max-w-2xl">
+                    <p className="inline-flex items-center gap-2 text-xs font-medium text-bronze-soft">
+                      <Lock className="h-3.5 w-3.5" />
+                      {siteCopy.offMarketEyebrow}
+                    </p>
+                    <h2 className="mt-3 font-heading text-3xl font-normal leading-snug text-white sm:text-4xl">
+                      {siteCopy.offMarketHeadline}
+                    </h2>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrivateSaved(false);
+                        setPrivateModalOpen(true);
+                      }}
+                      className="inline-flex shrink-0 items-center gap-2 rounded-full bg-bronze px-7 py-3.5 text-sm font-medium text-white hover:bg-bronze-soft hover:text-espresso-dark cursor-pointer transition-colors"
+                    >
+                      <Lock className="h-4 w-4" />
+                      {siteCopy.offMarketCta}
+                    </button>
+                    <a
+                      href={offMarketWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-white/25 px-5 py-3.5 text-sm font-medium text-white hover:border-bronze-soft hover:text-bronze-soft transition-colors"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      WhatsApp
+                    </a>
+                  </div>
                 </div>
-                <a
-                  href={offMarketWaUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex shrink-0 items-center gap-2 rounded-full bg-bronze px-7 py-3.5 text-sm font-medium text-white hover:bg-bronze-soft hover:text-espresso-dark"
-                >
-                  <MessageCircle className="h-4 w-4" />
-                  Request Private Portfolio
-                </a>
-              </div>
-            </section>
+              </section>
+            )}
+
+            {/* 5b. Landlord Funnel: List Your Residence */}
+            {siteCopy.sections.landlordFunnel !== false && (
+              <LandlordFunnelSection
+                settings={settings}
+                onOpenModal={() => setLandlordModalOpen(true)}
+              />
+            )}
 
             {/* 6. Founder / Broker Intro Card & Bespoke Advisory */}
-            <section id="about" className="border-t border-hairline bg-surface py-24 sm:py-28">
-              <div className="mx-auto max-w-7xl px-5 sm:px-8">
-                <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
-                  <motion.div
-                    initial={{ opacity: 0, y: 18 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-                    className="lg:col-span-5"
-                  >
-                    <div className="group editorial-frame overflow-hidden rounded-xl bg-stone-subtle shadow-[0_22px_54px_rgba(35,31,29,0.1)]">
-                      <img
-                        src={FOUNDER_PORTRAIT_IMAGE}
-                        alt="Bhavin Thakkar — Principal Advisor, South Mumbai"
-                        referrerPolicy="no-referrer"
-                        className="editorial-photo aspect-[3/4] w-full object-cover object-top transition-[transform,filter] duration-700 ease-out group-hover:scale-[1.03]"
-                      />
-                    </div>
-                  </motion.div>
-
-                  <motion.div
-                    initial={{ opacity: 0, y: 18 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{ duration: 0.65, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-                    className="lg:col-span-7"
-                  >
-                    <p className="text-xs font-medium tracking-wide text-bronze">
-                      Principal Advisor · MahaRERA{' '}
-                      <span className="font-sans tabular-nums">{settings.reraId}</span>
-                    </p>
-                    <h2 className="mt-3 font-heading text-4xl font-normal tracking-tight text-charcoal sm:text-5xl">
-                      Bhavin Thakkar
-                    </h2>
-                    <p className="mt-5 max-w-xl text-sm font-light leading-relaxed text-charcoal/85 sm:text-base">
-                      With deep hyperlocal focus across Worli, Mahalaxmi, Prabhadevi, Lower Parel, Byculla, and Colaba, Bhavin advises senior executives, relocating families, and diplomatic clients on verified South Mumbai leases. Every mandate is vetted personally—from landlord documentation and negotiation to registered agreement handover.
-                    </p>
-
-                    <div className="mt-8 grid grid-cols-3 gap-6 border-y border-hairline py-6 tabular-nums">
-                      <div>
-                        <p className="font-sans text-2xl font-semibold text-charcoal">
-                          {publishedProperties.length}
-                        </p>
-                        <p className="mt-0.5 text-xs text-muted">Active Listings</p>
+            {siteCopy.sections.founder && (
+              <section id="about" className="border-t border-hairline bg-surface py-24 sm:py-28">
+                <div className="mx-auto max-w-7xl px-5 sm:px-8">
+                  <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
+                    <motion.div
+                      initial={{ opacity: 0, y: 12 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.02, margin: '120px' }}
+                      transition={{ duration: 0.2, ease: 'easeOut' }}
+                      className="lg:col-span-5"
+                    >
+                      <div className="group editorial-frame overflow-hidden rounded-xl bg-stone-subtle shadow-[0_22px_54px_rgba(35,31,29,0.1)]">
+                        <img
+                          src={siteCopy.founderPhoto}
+                          alt={`${siteCopy.founderName} — ${siteCopy.founderRole}`}
+                          referrerPolicy="no-referrer"
+                          className="editorial-photo aspect-[3/4] w-full object-cover object-top transition-[transform,filter] duration-700 ease-out group-hover:scale-[1.03]"
+                        />
                       </div>
-                      <div>
-                        <p className="font-sans text-2xl font-semibold text-charcoal">10+</p>
-                        <p className="mt-0.5 text-xs text-muted">Broker Partners</p>
-                      </div>
-                      <div>
-                        <p className="font-sans text-xl font-semibold text-charcoal sm:text-2xl">
-                          {rentSpectrum}
-                        </p>
-                        <p className="mt-0.5 text-xs text-muted">Monthly Range</p>
-                      </div>
-                    </div>
+                    </motion.div>
 
-                    <div className="mt-7 flex flex-wrap items-center gap-3.5">
-                      <button
-                        type="button"
-                        onClick={() => navigate({ view: 'home' }, 'contact')}
-                        className="inline-flex items-center gap-2 rounded-full bg-forest px-6 py-3 text-sm font-medium text-white hover:bg-forest-hover cursor-pointer"
-                      >
-                        Schedule a Private Call
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-                      <a
-                        href={INSTAGRAM_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 rounded-full border border-hairline bg-alabaster px-5 py-3 text-sm font-medium text-charcoal transition-colors hover:border-bronze hover:text-bronze"
-                      >
-                        <Instagram className="h-4 w-4" aria-hidden="true" />
-                        {INSTAGRAM_HANDLE}
-                      </a>
-                      <span className="text-xs font-medium text-muted">
-                        Typically replies within 15 mins on WhatsApp
-                      </span>
-                    </div>
-                  </motion.div>
-                </div>
-
-                <div className="mt-20 grid gap-x-16 gap-y-10 sm:grid-cols-2">
-                  {[
-                    {
-                      title: 'Verified Inventory Only',
-                      desc: 'Every residence is vetted for ownership, building standards, and realistic pricing before it reaches your shortlist.',
-                    },
-                    {
-                      title: 'Co-Brokered Access',
-                      desc: 'Working closely with 10+ established local brokers to surface quiet, off-market apartments across premier towers.',
-                    },
-                    {
-                      title: 'End-to-End Execution',
-                      desc: 'Structured site visits, negotiation, corporate lease documentation, registered agreements, and handover handled personally.',
-                    },
-                    {
-                      title: 'MahaRERA Compliant',
-                      desc: `Operating with complete accountability and clear terms under MahaRERA Registration ID ${settings.reraId}.`,
-                    },
-                  ].map((pillar) => (
-                    <div key={pillar.title} className="border-t border-hairline pt-6">
-                      <h3 className="font-heading text-2xl font-medium text-charcoal sm:text-3xl">
-                        {pillar.title}
-                      </h3>
-                      <p className="mt-2 max-w-md text-sm font-light leading-relaxed text-muted">
-                        {pillar.desc}
+                    <motion.div
+                      initial={{ opacity: 0, y: 12 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.02, margin: '120px' }}
+                      transition={{ duration: 0.2, ease: 'easeOut' }}
+                      className="lg:col-span-7"
+                    >
+                      <p className="text-xs font-medium tracking-wide text-bronze">
+                        {siteCopy.founderRole} · MahaRERA{' '}
+                        <span className="font-sans tabular-nums">{settings.reraId}</span>
                       </p>
-                    </div>
-                  ))}
+                      <h2 className="mt-3 font-heading text-4xl font-normal tracking-tight text-charcoal sm:text-5xl">
+                        {siteCopy.founderName}
+                      </h2>
+                      <p className="mt-5 max-w-xl text-sm font-light leading-relaxed text-charcoal/85 sm:text-base">
+                        {siteCopy.founderBio}
+                      </p>
+
+                      <div className="mt-8 grid grid-cols-3 gap-6 border-y border-hairline py-6 tabular-nums">
+                        <div>
+                          <p className="font-sans text-2xl font-semibold text-charcoal">
+                            {availableProperties.length}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted">{siteCopy.advisoryActiveLabel || 'Active Mandates'}</p>
+                        </div>
+                        <div>
+                          <p className="font-sans text-2xl font-semibold text-charcoal">
+                            {siteCopy.founderPartnersStat}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted">Broker Partners</p>
+                        </div>
+                        <div>
+                          <p className="font-sans text-xl font-semibold text-charcoal sm:text-2xl">
+                            {siteCopy.advisoryMonthlyRange || '₹1L–₹27L+'}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted">Monthly Range</p>
+                        </div>
+                      </div>
+
+                      <div className="mt-7 flex flex-wrap items-center gap-3.5">
+                        <button
+                          type="button"
+                          onClick={() => navigate({ view: 'home' }, 'contact')}
+                          className="inline-flex items-center gap-2 rounded-full bg-forest px-6 py-3 text-sm font-medium text-white hover:bg-forest-hover cursor-pointer"
+                        >
+                          Schedule a Private Call
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                        <a
+                          href={siteCopy.instagramUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-full border border-hairline bg-alabaster px-5 py-3 text-sm font-medium text-charcoal transition-colors hover:border-bronze hover:text-bronze"
+                        >
+                          <Instagram className="h-4 w-4" aria-hidden="true" />
+                          {siteCopy.instagramHandle}
+                        </a>
+                        <span className="text-xs font-medium text-muted">
+                          {siteCopy.founderResponsePromise}
+                        </span>
+                      </div>
+                    </motion.div>
+                  </div>
+
+                  <div className="mt-20 grid gap-x-16 gap-y-10 sm:grid-cols-2">
+                    {siteCopy.advisoryPillars.map((pillar, idx) => (
+                      <div key={`${pillar.title}-${idx}`} className="border-t border-hairline pt-6">
+                        <h3 className="font-heading text-2xl font-medium text-charcoal sm:text-3xl">
+                          {pillar.title}
+                        </h3>
+                        <p className="mt-2 max-w-md text-sm font-light leading-relaxed text-muted">
+                          {pillar.desc}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </section>
+              </section>
+            )}
 
             {/* Subtle Bronze Chapter Divider */}
             <div aria-hidden="true" className="bg-alabaster py-2">
@@ -947,19 +1273,25 @@ export default function App() {
             </div>
 
             {/* 7. Recently Leased 3-Card Strip & Client Voice */}
-            <RecentlyLeasedStrip
-              closings={closings}
-              testimonials={testimonials}
-              onRequestShortlist={() => navigate({ view: 'home' }, 'contact')}
-            />
+            {siteCopy.sections.recentlyLeased && (
+              <RecentlyLeasedStrip
+                closings={closings}
+                leasedProperties={recentlyLeasedProperties}
+                testimonials={testimonials}
+                settings={settings}
+                onRequestShortlist={() => navigate({ view: 'home' }, 'contact')}
+              />
+            )}
 
             {/* 8. Single Consolidated Shortlist & Contact Form */}
-            <MatchmakerSection
-              properties={properties}
-              settings={settings}
-              onSubmitLead={handleSubmitLead}
-              onOpenProperty={(id) => navigate({ view: 'property', id })}
-            />
+            {siteCopy.sections.contact && (
+              <MatchmakerSection
+                properties={properties}
+                settings={settings}
+                onSubmitLead={handleSubmitLead}
+                onOpenProperty={(id) => navigate({ view: 'property', id })}
+              />
+            )}
 
             {/* 9. Minimal Advisory Journal right above Footer */}
             {publishedBlogs.length > 0 && (

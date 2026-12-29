@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Instagram, Menu, MessageCircle, X } from 'lucide-react';
 import type { AppRoute, SiteSettings } from '../types';
-import { buildWhatsAppUrl, INSTAGRAM_URL } from '../utils/format';
+import { buildWhatsAppUrl } from '../utils/format';
+import { resolveSiteCopy } from '../data/siteDefaults';
 
 interface HeaderProps {
   settings: SiteSettings;
@@ -22,10 +23,8 @@ export function Header({ settings, route, onNavigate }: HeaderProps) {
 
   const isOverlay = route.view === 'home' && !scrolled && !mobileOpen;
 
-  const waHref = buildWhatsAppUrl(
-    settings.whatsapp,
-    'Hi Bhavin, I am looking for a luxury rental in South Mumbai.'
-  );
+  const copy = resolveSiteCopy(settings);
+  const waHref = buildWhatsAppUrl(settings.whatsapp, copy.whatsappGreeting);
 
   const navClick = (target: AppRoute, sectionId?: string) => {
     setMobileOpen(false);
@@ -83,7 +82,7 @@ export function Header({ settings, route, onNavigate }: HeaderProps) {
 
         <div className="hidden shrink-0 items-center gap-2.5 lg:flex">
           <a
-            href={INSTAGRAM_URL}
+            href={copy.instagramUrl}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Follow Bhavin Real Estate on Instagram"
@@ -142,7 +141,7 @@ export function Header({ settings, route, onNavigate }: HeaderProps) {
           </nav>
           <div className="mt-4 grid grid-cols-2 gap-2.5">
             <a
-              href={INSTAGRAM_URL}
+              href={copy.instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-hairline bg-white px-4 py-3 text-sm font-medium text-charcoal hover:border-bronze hover:text-bronze"

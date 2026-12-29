@@ -1,6 +1,6 @@
 import { ArrowRight, Download, MessageCircle, Trash2, X } from 'lucide-react';
 import type { Property, SiteSettings } from '../types';
-import { buildWhatsAppUrl, formatRent } from '../utils/format';
+import { buildWhatsAppUrl, formatPropertyRentDisplay } from '../utils/format';
 import { resolvePropertyImage } from '../utils/propertyImages';
 
 interface ShortlistDrawerProps {
@@ -28,10 +28,10 @@ export function ShortlistDrawer({
 }: ShortlistDrawerProps) {
   if (!open) return null;
 
-  const summaryLines = properties.map(
-    (p, idx) =>
-      `${idx + 1}. ${p.title} (${p.bhk}) — ${p.location.replace(/, South Mumbai$/i, '')} · ${formatRent(p.rent)}/mo (ID: ${p.id})`
-  );
+  const summaryLines = properties.map((p, idx) => {
+    const rd = formatPropertyRentDisplay(p.rent, p.rentBand);
+    return `${idx + 1}. ${p.title} (${p.bhk}) — ${p.location.replace(/, South Mumbai$/i, '')} · ${rd.primary}${rd.showPerMonth ? '/mo' : ''} (ID: ${p.id})`;
+  });
 
   const waMessage =
     properties.length > 0
@@ -119,10 +119,17 @@ export function ShortlistDrawer({
                     </div>
 
                     <div className="mt-2 flex items-center justify-between">
-                      <span className="font-sans text-sm font-semibold text-charcoal tabular-nums">
-                        {formatRent(prop.rent)}
-                        <span className="ml-1 text-[11px] font-normal text-muted">/ mo</span>
-                      </span>
+                      {(() => {
+                        const rd = formatPropertyRentDisplay(prop.rent, prop.rentBand);
+                        return (
+                          <span className="font-sans text-sm font-semibold text-charcoal tabular-nums">
+                            {rd.primary}
+                            {rd.showPerMonth && (
+                              <span className="ml-1 text-[11px] font-normal text-muted">/ mo</span>
+                            )}
+                          </span>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={() => onRemove(prop.id)}

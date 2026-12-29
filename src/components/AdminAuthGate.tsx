@@ -19,10 +19,15 @@ export function AdminAuthGate({ settings, onAuthenticated, onBackHome }: AdminAu
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  const [offlineMode, setOfflineMode] = useState(false);
+
   useEffect(() => {
     let active = true;
     fetch('/api/admin/status')
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error('status unavailable');
+        return res.json();
+      })
       .then((data) => {
         if (!active) return;
         setNeedsSetup(Boolean(data?.needsSetup));
@@ -30,7 +35,10 @@ export function AdminAuthGate({ settings, onAuthenticated, onBackHome }: AdminAu
         if (data?.email) setEmail(String(data.email));
       })
       .catch(() => {
-        if (active) setError('Could not reach admin authentication service.');
+        if (active) {
+          setOfflineMode(true);
+          setNeedsSetup(false);
+        }
       })
       .finally(() => {
         if (active) setChecking(false);
@@ -53,6 +61,15 @@ export function AdminAuthGate({ settings, onAuthenticated, onBackHome }: AdminAu
         setError('Passcodes do not match.');
         return;
       }
+    }
+
+    if (offlineMode) {
+      if (!email.trim().includes('@') || password.length < 6) {
+        setError('Enter a valid email and passcode (6+ characters) for local preview mode.');
+        return;
+      }
+      onAuthenticated(`preview-session-${Date.now()}`, email.trim());
+      return;
     }
 
     setSubmitting(true);
@@ -109,8 +126,8 @@ export function AdminAuthGate({ settings, onAuthenticated, onBackHome }: AdminAu
         </h1>
         <p className="mt-2 text-sm font-light leading-relaxed text-muted">
           {needsSetup
-            ? 'Create your admin passcode once to lock and protect the CMS, media library, leads, and AI Studio.'
-            : 'Sign in with your administrator email and passcode to manage listings, videos, journal posts, AI tools, and leads.'}
+            ? 'Create your admin passcode once to protect the CMS, media library, and CRM.'
+            : 'Private unlinked portal (/admin-portal · noindex) to manage listings, walkthrough reels, micro-markets, journal notes, and leads.'}
         </p>
 
         {checking ? (
@@ -193,11 +210,13 @@ export function AdminAuthGate({ settings, onAuthenticated, onBackHome }: AdminAu
             </button>
 
             <p className="border-t border-hairline pt-4 text-[11px] leading-relaxed text-muted">
-              {envManaged
+              {offlineMode
+                ? 'Static preview mode active (localStorage store). Connect Supabase env vars for production Auth, PostgreSQL & RLS.'
+                : envManaged
                 ? 'Passcode verification is managed securely via your server environment settings.'
                 : needsSetup
-                ? 'Your passcode is stored as a salted hash on the server. You can also override it with ADMIN_PASSWORD in Settings > Secrets.'
-                : 'Your session is verified server-side and cleared when you sign out or reload the browser.'}
+                ? 'Your passcode is stored as a salted hash on the server. Ready to connect Supabase Auth when deployed.'
+                : 'Your session is verified server-side and cleared when you sign out. Data layer is ready for Supabase PostgreSQL + Storage.'}
             </p>
           </form>
         )}

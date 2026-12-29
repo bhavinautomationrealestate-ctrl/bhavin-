@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowRight, CheckCircle2, Instagram, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import type { Lead, Property, SiteSettings } from '../types';
-import { buildWhatsAppUrl, INSTAGRAM_HANDLE, INSTAGRAM_URL, sanitizePhone } from '../utils/format';
+import { buildWhatsAppUrl, sanitizePhone } from '../utils/format';
+import { resolveSiteCopy } from '../data/siteDefaults';
 
 interface MatchmakerSectionProps {
   properties: Property[];
@@ -92,6 +93,7 @@ export function MatchmakerSection({
       config,
       budget,
       source: 'Curated Shortlist Form',
+      leadType: 'Curated Shortlist',
       message: notes.trim() || `Area: ${location}, Config: ${config}, Budget: ${budget}`,
     });
 
@@ -100,6 +102,7 @@ export function MatchmakerSection({
   };
 
   const telHref = `tel:+${sanitizePhone(settings.phone) || '919137848224'}`;
+  const copy = resolveSiteCopy(settings);
   const inputClass =
     'w-full rounded-lg border border-hairline bg-alabaster px-4 py-3 text-sm text-charcoal placeholder:text-muted/60 focus:border-forest focus:bg-white focus:outline-none';
   const labelClass = 'mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-muted';
@@ -110,13 +113,13 @@ export function MatchmakerSection({
         {/* Left editorial contact info */}
         <div className="lg:col-span-5">
           <p className="text-xs font-medium tracking-[0.18em] uppercase text-muted">
-            Private Advisory
+            {copy.contactEyebrow}
           </p>
           <h2 className="mt-3 font-heading text-4xl font-medium leading-[1.1] tracking-tight text-charcoal sm:text-5xl">
-            Request a Curated Shortlist
+            {copy.contactTitle}
           </h2>
           <p className="mt-4 max-w-md text-sm leading-relaxed text-muted sm:text-base">
-            Share your preferred neighborhood, layout, and monthly rent. Receive landlord-verified options directly on WhatsApp.
+            {copy.contactSubtitle}
           </p>
 
           <div className="mt-10 space-y-5 border-t border-hairline pt-7 text-sm">
@@ -156,12 +159,12 @@ export function MatchmakerSection({
               <div>
                 <p className="text-[11px] uppercase tracking-wider text-muted">Instagram</p>
                 <a
-                  href={INSTAGRAM_URL}
+                  href={copy.instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-0.5 block font-medium text-charcoal hover:text-bronze"
                 >
-                  {INSTAGRAM_HANDLE}
+                  {copy.instagramHandle}
                 </a>
               </div>
             </div>

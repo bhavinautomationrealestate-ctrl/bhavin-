@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Loader2, MessageCircle, Send, Sparkles, X } from 'lucide-react';
 import type { Property, SiteSettings } from '../types';
-import { buildWhatsAppUrl, formatRent } from '../utils/format';
+import { buildWhatsAppUrl, formatPropertyRentDisplay } from '../utils/format';
 import { resolvePropertyImage } from '../utils/propertyImages';
 
 interface AIConciergeDrawerProps {
@@ -196,7 +196,10 @@ export function AIConciergeDrawer({
                                   {prop.title}
                                 </p>
                                 <p className="truncate text-xs text-muted">
-                                  {prop.bhk} · {formatRent(prop.rent)} / mo
+                                  {(() => {
+                                    const rd = formatPropertyRentDisplay(prop.rent, prop.rentBand);
+                                    return `${prop.bhk} · ${rd.primary}${rd.showPerMonth ? ' / mo' : ''}`;
+                                  })()}
                                 </p>
                               </div>
                               <ArrowRight className="mr-1 h-4 w-4 shrink-0 text-muted group-hover:text-bronze" />

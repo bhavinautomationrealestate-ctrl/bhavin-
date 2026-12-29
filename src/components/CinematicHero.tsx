@@ -8,13 +8,16 @@ import {
 } from 'framer-motion';
 import { ArrowRight, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import type { Property, PropertyCategory, SiteSettings } from '../types';
-import { formatRent } from '../utils/format';
-import { HERO_PANORAMA_IMAGES } from '../utils/propertyImages';
+import { formatPropertyRentDisplay } from '../utils/format';
+import { resolvePropertyImage } from '../utils/propertyImages';
+import { resolveSiteCopy } from '../data/siteDefaults';
 
 interface CinematicHeroProps {
   properties: Property[];
   settings: SiteSettings;
   onOpenProperty: (id: string) => void;
+  onExploreListings?: () => void;
+  onStartMatchmaker?: () => void;
   onQuickSearch: (params: { area: string; category: 'all' | PropertyCategory; maxRent: string }) => void;
 }
 
@@ -34,6 +37,8 @@ export function CinematicHero({
   properties,
   settings,
   onOpenProperty,
+  onExploreListings,
+  onStartMatchmaker,
   onQuickSearch,
 }: CinematicHeroProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -63,63 +68,42 @@ export function CinematicHero({
   );
 
   const findProp = (id: string) => properties.find((p) => p.id === id);
+  const copy = resolveSiteCopy(settings);
 
-  const slides: SlideItem[] = [
-    {
-      id: findProp('146')?.id || '146',
-      image: HERO_PANORAMA_IMAGES.elDoradoPrabhadevi,
-      label: 'Private Duplex · Prabhadevi',
-      title: findProp('146')?.title || 'El Dorado',
-      location: 'Prabhadevi, South Mumbai',
-      rent: formatRent(findProp('146')?.rent ?? 6),
-      meta: '4.5 BHK · 3,000 Sq. Ft.',
-    },
-    {
-      id: findProp('255')?.id || '255',
-      image: HERO_PANORAMA_IMAGES.worliSeaFace,
-      label: 'Arabian Sea Views · Worli Sea Face',
-      title: 'Worli Sea Face Penthouse',
-      location: 'Worli Sea Face, South Mumbai',
-      rent: formatRent(findProp('255')?.rent ?? 1.8),
-      meta: 'Sea-Facing · Turn-Key Residence',
-    },
-    {
-      id: findProp('234')?.id || '234',
-      image: HERO_PANORAMA_IMAGES.prestigeMahalaxmi,
-      label: 'Racecourse Horizon · Mahalaxmi',
-      title: findProp('234')?.title || 'Prestige Jasdan',
-      location: 'Mahalaxmi, South Mumbai',
-      rent: formatRent(findProp('234')?.rent ?? 5.5),
-      meta: '4.5 BHK · 2,300 Sq. Ft.',
-    },
-    {
-      id: findProp('270')?.id || '270',
-      image: HERO_PANORAMA_IMAGES.piramalAranya,
-      label: 'Botanical Sanctuary · Byculla',
-      title: findProp('270')?.title || 'Piramal Aranya',
-      location: 'Byculla (E), South Mumbai',
-      rent: formatRent(findProp('270')?.rent ?? 1.4),
-      meta: '2 BHK · Rani Baug Greens',
-    },
-    {
-      id: findProp('213')?.id || '213',
-      image: HERO_PANORAMA_IMAGES.runwalNirvana,
-      label: 'High-Floor Corner · Parel',
-      title: findProp('213')?.title || 'Runwal Nirvana',
-      location: 'Parel, South Mumbai',
-      rent: formatRent(findProp('213')?.rent ?? 1.8),
-      meta: '3 BHK · 1,080 Sq. Ft.',
-    },
-    {
-      id: settings.heroFeaturedId || '147',
-      image: HERO_PANORAMA_IMAGES.oberoiWorli,
-      label: 'Iconic Sky Residence · Worli',
-      title: findProp('147')?.title || 'Oberoi 360 West',
-      location: 'Worli, South Mumbai',
-      rent: formatRent(findProp('147')?.rent ?? 27),
-      meta: '4.5 BHK · 5,500 Sq. Ft.',
-    },
-  ];
+  const adminHeroProps = properties.filter((p) => p.showInHero && p.published);
+  const configuredSlides: SlideItem[] = copy.heroSlides.map((s) => {
+    const linked = findProp(s.propertyId);
+    const rentInfo = s.rentOverride?.trim()
+      ? { primary: s.rentOverride.trim(), showPerMonth: s.rentOverride.includes('₹') }
+      : formatPropertyRentDisplay(linked?.rent ?? 0, linked?.rentBand);
+    return {
+      id: linked?.id || s.propertyId || '147',
+      image: s.image,
+      label: s.label,
+      title: s.title || linked?.title || 'Signature Residence',
+      location: s.location || linked?.location || 'South Mumbai',
+      rent: rentInfo.showPerMonth ? `${rentInfo.primary} / mo` : rentInfo.primary,
+      meta: s.meta || `${linked?.bhk || ''} · ${linked?.carpet || ''}`.replace(/^ · | · $/g, ''),
+    };
+  });
+
+  const adminExtraSlides: SlideItem[] = adminHeroProps
+    .filter((p) => !configuredSlides.some((cs) => cs.id === p.id))
+    .map((p) => {
+      const rentInfo = formatPropertyRentDisplay(p.rent, p.rentBand);
+      return {
+        id: p.id,
+        image: resolvePropertyImage(p),
+        label: `Featured Mandate · ${p.location.replace(/, South Mumbai$/i, '')}`,
+        title: p.title,
+        location: p.location,
+        rent: rentInfo.showPerMonth ? `${rentInfo.primary} / mo` : rentInfo.primary,
+        meta: `${p.bhk} · ${p.carpet}`,
+      };
+    });
+
+  const slides: SlideItem[] =
+    adminExtraSlides.length > 0 ? [...adminExtraSlides, ...configuredSlides] : configuredSlides;
 
   useEffect(() => {
     if (isPaused) return;
@@ -233,11 +217,40 @@ export function CinematicHero({
             <span>South Mumbai · MahaRERA {settings.reraId}</span>
           </p>
           <h1 className="mt-4 font-heading text-5xl font-normal leading-[1.04] tracking-tight text-white sm:text-6xl lg:text-[4.85rem]">
-            Curated residences for <span className="italic text-[#f0dfd0]">discerning</span> living.
+            {settings.heroTitle && settings.heroTitle.trim() && settings.heroTitle.trim() !== 'Curated residences for discerning living.' ? (
+              settings.heroTitle
+            ) : (
+              <>
+                Curated residences for <span className="italic text-[#f0dfd0]">discerning</span> living.
+              </>
+            )}
           </h1>
           <p className="mt-5 max-w-xl text-sm font-light leading-relaxed text-white/80 sm:text-base">
             {settings.heroDesc}
           </p>
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (onExploreListings) onExploreListings();
+                else document.getElementById('listings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-white px-6 py-3 text-sm font-medium text-espresso-dark transition-colors hover:bg-bronze-soft hover:text-espresso-dark cursor-pointer"
+            >
+              Explore Residences
+              <ArrowRight className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (onStartMatchmaker) onStartMatchmaker();
+                else document.getElementById('matchmaker')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/35 bg-white/10 px-6 py-3 text-sm font-medium text-white backdrop-blur-sm transition-colors hover:border-bronze-soft hover:bg-bronze-soft hover:text-espresso-dark cursor-pointer"
+            >
+              Take 30-Sec Matchmaker
+            </button>
+          </div>
         </motion.div>
 
         {/* Zero-Number Controls: Thin progress lines + Left/Right arrows + Active Residence */}
@@ -314,7 +327,7 @@ export function CinematicHero({
                 <p className="mt-0.5 flex flex-wrap items-baseline gap-x-3 font-heading text-2xl font-medium text-white group-hover:text-[#f0dfd0] sm:text-3xl">
                   <span>{current.title}</span>
                   <span className="font-sans text-sm font-normal text-white/80 tabular-nums">
-                    {current.rent} / mo
+                    {current.rent}
                   </span>
                 </p>
               </div>

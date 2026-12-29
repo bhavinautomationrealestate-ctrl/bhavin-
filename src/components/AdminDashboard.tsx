@@ -1,6 +1,8 @@
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Award,
   Building2,
   CheckCircle2,
@@ -8,17 +10,20 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Film,
   Inbox,
   LayoutDashboard,
   Loader2,
   Lock,
   LogOut,
+  MapPin,
   MessageCircle,
   Pencil,
   Plus,
   RotateCcw,
   Search,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Trash2,
@@ -32,22 +37,34 @@ import type {
   ClosedMandate,
   Lead,
   LeadStatus,
+  LeadType,
   Property,
   PropertyCategory,
+  PropertyTag,
   SiteBackupData,
   SiteSettings,
   Testimonial,
 } from '../types';
-import { buildWhatsAppUrl, escapeCsvCell, formatDateLong, formatRent, sanitizePhone } from '../utils/format';
+import { buildWhatsAppUrl, escapeCsvCell, formatDateLong, formatPropertyRentDisplay, formatRent, sanitizePhone } from '../utils/format';
 import { EDITORIAL_PHOTO_PRESETS, resolvePropertyImage } from '../utils/propertyImages';
 import { deleteMediaBlob, saveMediaBlob } from '../utils/mediaStore';
 import { buildBackupPayload } from '../utils/storage';
 import { AdminAuthGate } from './AdminAuthGate';
 import { AdminAiStudioTab } from './AdminAiStudioTab';
+import { AdminSiteEditorTab } from './AdminSiteEditorTab';
 import { AdminTrackRecordTab } from './AdminTrackRecordTab';
 import { PropertyVideoPlayer } from './PropertyVideoPlayer';
 
-type AdminTab = 'dashboard' | 'properties' | 'ai-studio' | 'track-record' | 'blogs' | 'leads' | 'settings';
+type AdminTab = 'dashboard' | 'properties' | 'reels' | 'micro-markets' | 'blogs' | 'leads' | 'settings' | 'site-editor' | 'ai-studio' | 'track-record';
+
+const ALL_PROPERTY_TAGS: PropertyTag[] = ['Sea View', 'Pet-Friendly', 'Vaastu', 'EV Ready'];
+const ALL_LEAD_TYPES: LeadType[] = [
+  'Curated Shortlist',
+  'Private Portfolio',
+  'Matchmaker',
+  'Landlord Mandate',
+  'Property Inquiry',
+];
 
 interface AdminDashboardProps {
   properties: Property[];
@@ -61,11 +78,14 @@ interface AdminDashboardProps {
   onAuthenticated: (token: string, email: string) => void;
   onLogout: () => void;
   onSaveProperty: (property: Property) => void;
+  onQuickUpdateProperty?: (id: string, patch: Partial<Property>) => void;
+  onReorderProperty?: (id: string, direction: 'up' | 'down') => void;
   onDeleteProperty: (id: string) => void;
   onTogglePropertyFeatured: (id: string) => void;
   onSaveBlog: (post: BlogPost) => void;
   onDeleteBlog: (id: string) => void;
   onUpdateLeadStatus: (id: string, status: LeadStatus) => void;
+  onUpdateLeadNotes?: (id: string, internalNotes: string) => void;
   onDeleteLead: (id: string) => void;
   onSaveSettings: (settings: SiteSettings) => void;
   onSaveClosings: (items: ClosedMandate[]) => void;
@@ -148,11 +168,14 @@ export function AdminDashboard({
   onAuthenticated,
   onLogout,
   onSaveProperty,
+  onQuickUpdateProperty,
+  onReorderProperty,
   onDeleteProperty,
   onTogglePropertyFeatured,
   onSaveBlog,
   onDeleteBlog,
   onUpdateLeadStatus,
+  onUpdateLeadNotes,
   onDeleteLead,
   onSaveSettings,
   onSaveClosings,
@@ -178,6 +201,7 @@ export function AdminDashboard({
   const [confirmDeleteBlog, setConfirmDeleteBlog] = useState<string | null>(null);
 
   const [leadStatusFilter, setLeadStatusFilter] = useState<'All' | LeadStatus>('All');
+  const [leadTypeFilter, setLeadTypeFilter] = useState<'All' | LeadType>('All');
   const [leadSearch, setLeadSearch] = useState('');
   const [aiReplyLead, setAiReplyLead] = useState<Lead | null>(null);
   const [aiReplyText, setAiReplyText] = useState('');
@@ -211,15 +235,17 @@ export function AdminDashboard({
     const q = leadSearch.trim().toLowerCase();
     return leads.filter((l) => {
       if (leadStatusFilter !== 'All' && l.status !== leadStatusFilter) return false;
+      if (leadTypeFilter !== 'All' && (l.leadType || 'Curated Shortlist') !== leadTypeFilter) return false;
       if (!q) return true;
       return (
         l.name.toLowerCase().includes(q) ||
         l.phone.toLowerCase().includes(q) ||
         l.location.toLowerCase().includes(q) ||
-        l.message.toLowerCase().includes(q)
+        l.message.toLowerCase().includes(q) ||
+        (l.internalNotes || '').toLowerCase().includes(q)
       );
     });
-  }, [leads, leadStatusFilter, leadSearch]);
+  }, [leads, leadStatusFilter, leadTypeFilter, leadSearch]);
 
   const openPropertyEditor = (prop?: Property) => {
     const next = prop ? { ...prop } : { ...EMPTY_PROPERTY, id: String(Date.now()).slice(-4) };
@@ -554,12 +580,15 @@ export function AdminDashboard({
 
   const navItems: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-    { id: 'properties', label: 'Properties', icon: Building2 },
-    { id: 'ai-studio', label: 'AI Studio', icon: Sparkles },
-    { id: 'track-record', label: 'Track Record', icon: Award },
+    { id: 'properties', label: 'Listings Manager', icon: Building2 },
+    { id: 'reels', label: 'Walkthrough Reels', icon: Film },
+    { id: 'micro-markets', label: 'Micro-Markets', icon: MapPin },
     { id: 'blogs', label: 'Journal', icon: FileText },
-    { id: 'leads', label: 'Leads', icon: Inbox },
-    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'leads', label: 'Leads CRM', icon: Inbox },
+    { id: 'settings', label: 'Global Settings', icon: Settings },
+    { id: 'site-editor', label: 'Full Site Editor', icon: SlidersHorizontal },
+    { id: 'track-record', label: 'Track Record', icon: Award },
+    { id: 'ai-studio', label: 'AI Studio', icon: Sparkles },
   ];
 
   const inputClass =
@@ -567,13 +596,13 @@ export function AdminDashboard({
   const labelClass = 'mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-muted';
 
   return (
-    <div className="flex min-h-screen bg-alabaster pt-18">
+    <div className="flex min-h-screen bg-alabaster">
       {/* Sidebar */}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-hairline bg-surface lg:flex">
         <div className="border-b border-hairline px-6 py-5">
-          <p className="font-heading text-xl font-medium text-charcoal">Admin CMS</p>
-          <p className="mt-0.5 text-[11px] uppercase tracking-wider text-bronze">
-            Protected Portal
+          <p className="font-heading text-xl font-medium text-charcoal">Admin Portal</p>
+          <p className="mt-0.5 text-[10px] uppercase tracking-wider text-bronze">
+            /admin-portal · noindex
           </p>
         </div>
 
@@ -723,6 +752,14 @@ export function AdminDashboard({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setActiveTab('site-editor')}
+                    className="inline-flex items-center gap-2 rounded-full border border-bronze/40 bg-alabaster px-5 py-2.5 text-sm font-medium text-charcoal hover:border-bronze hover:text-bronze cursor-pointer"
+                  >
+                    <SlidersHorizontal className="h-4 w-4 text-bronze" />
+                    Edit Entire Website
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setSettingsDraft(settings);
                       setActiveTab('settings');
@@ -773,6 +810,26 @@ export function AdminDashboard({
             </div>
           )}
 
+          {/* FULL SITE EDITOR / DEDICATED REELS & MICRO-MARKETS */}
+          {(activeTab === 'site-editor' || activeTab === 'reels' || activeTab === 'micro-markets') && (
+            <AdminSiteEditorTab
+              settings={settings}
+              properties={properties}
+              initialSubTab={
+                activeTab === 'reels'
+                  ? 'reels'
+                  : activeTab === 'micro-markets'
+                  ? 'neighborhoods'
+                  : 'branding'
+              }
+              onSaveSettings={(next) => {
+                onSaveSettings(next);
+                setSettingsDraft(next);
+              }}
+              onNotify={showNotice}
+            />
+          )}
+
           {/* PROPERTIES LIST */}
           {activeTab === 'properties' && !editingProperty && (
             <div className="rounded-xl border border-hairline bg-surface">
@@ -801,51 +858,142 @@ export function AdminDashboard({
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-hairline bg-alabaster text-[11px] uppercase tracking-wider text-muted">
                     <tr>
-                      <th className="px-5 py-3 font-medium">Photo</th>
-                      <th className="px-5 py-3 font-medium">Building &amp; Locality</th>
-                      <th className="px-5 py-3 font-medium">Config</th>
-                      <th className="px-5 py-3 font-medium text-right">Rent / Mo</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Featured</th>
-                      <th className="px-5 py-3 font-medium text-right">Actions</th>
+                      <th className="px-3 py-3 font-medium">Order</th>
+                      <th className="px-4 py-3 font-medium">Photo</th>
+                      <th className="px-4 py-3 font-medium">Building &amp; Locality</th>
+                      <th className="px-4 py-3 font-medium">Config</th>
+                      <th className="px-4 py-3 font-medium text-right">Rent</th>
+                      <th className="px-4 py-3 font-medium">Status</th>
+                      <th className="px-4 py-3 font-medium">1-Click Toggles</th>
+                      <th className="px-4 py-3 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-hairline">
-                    {filteredProps.map((prop) => (
+                    {filteredProps.map((prop, rowIdx) => {
+                      const rd = formatPropertyRentDisplay(prop.rent, prop.rentBand);
+                      const quickUpdate = (patch: Partial<Property>) => {
+                        if (onQuickUpdateProperty) onQuickUpdateProperty(prop.id, patch);
+                        else onSaveProperty({ ...prop, ...patch });
+                      };
+                      return (
                       <tr key={prop.id} className="hover:bg-alabaster/70">
-                        <td className="px-5 py-3">
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <div className="flex flex-col items-center gap-0.5">
+                            <button
+                              type="button"
+                              disabled={!onReorderProperty || rowIdx === 0 || !!propSearch.trim()}
+                              onClick={() => onReorderProperty?.(prop.id, 'up')}
+                              aria-label={`Move ${prop.title} up`}
+                              className="rounded border border-hairline p-0.5 text-muted hover:text-charcoal disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!onReorderProperty || rowIdx === filteredProps.length - 1 || !!propSearch.trim()}
+                              onClick={() => onReorderProperty?.(prop.id, 'down')}
+                              aria-label={`Move ${prop.title} down`}
+                              className="rounded border border-hairline p-0.5 text-muted hover:text-charcoal disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
                           <img
                             src={resolvePropertyImage(prop)}
                             alt={prop.title}
                             className="h-11 w-16 rounded-md border border-hairline object-cover"
                           />
                         </td>
-                        <td className="px-5 py-3">
+                        <td className="px-4 py-3">
                           <p className="font-medium text-charcoal">{prop.title}</p>
                           <p className="text-xs text-muted">
                             #{prop.id} · {prop.location.replace(/, South Mumbai$/i, '')}
                           </p>
                         </td>
-                        <td className="px-5 py-3 text-xs text-charcoal">
+                        <td className="px-4 py-3 text-xs text-charcoal">
                           {prop.bhk} · {prop.carpet}
                         </td>
-                        <td className="px-5 py-3 text-right font-medium text-charcoal tabular-nums">
-                          {formatRent(prop.rent)}
+                        <td className="px-4 py-3 text-right font-medium text-charcoal tabular-nums whitespace-nowrap">
+                          {rd.primary}
+                          {rd.showPerMonth ? '/mo' : ''}
                         </td>
-                        <td className="px-5 py-3 text-xs text-muted">
-                          {prop.published ? prop.availability : 'Draft'}
-                        </td>
-                        <td className="px-5 py-3">
-                          <button
-                            type="button"
-                            onClick={() => onTogglePropertyFeatured(prop.id)}
-                            aria-label={`Toggle featured for ${prop.title}`}
-                            className={`cursor-pointer ${
-                              prop.featured ? 'text-forest' : 'text-hairline hover:text-muted'
+                        <td className="px-4 py-3 text-xs">
+                          <select
+                            aria-label={`Status for ${prop.title}`}
+                            value={prop.availability === 'Rented' ? 'Recently Leased' : prop.availability}
+                            onChange={(e) => {
+                              quickUpdate({ availability: e.target.value as AvailabilityStatus });
+                              showNotice(
+                                e.target.value === 'Recently Leased'
+                                  ? `${prop.title} moved to Recently Leased.`
+                                  : `${prop.title} status updated.`
+                              );
+                            }}
+                            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium cursor-pointer focus:outline-none ${
+                              prop.availability === 'Recently Leased' || prop.availability === 'Rented'
+                                ? 'border-bronze/40 bg-bronze/10 text-bronze'
+                                : 'border-forest/30 bg-forest/5 text-forest'
                             }`}
                           >
-                            <Star className="h-4 w-4" fill={prop.featured ? 'currentColor' : 'none'} />
-                          </button>
+                            <option value="Available Now">Available Now</option>
+                            <option value="Available">Available</option>
+                            <option value="Recently Leased">Recently Leased</option>
+                            <option value="Under Negotiation">Under Negotiation</option>
+                            <option value="Coming Soon">Coming Soon</option>
+                          </select>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => quickUpdate({ showInHero: !prop.showInHero })}
+                              title="Show in Hero Slider"
+                              className={`rounded px-2 py-0.5 text-[10px] font-medium border cursor-pointer ${
+                                prop.showInHero
+                                  ? 'border-charcoal bg-charcoal text-white'
+                                  : 'border-hairline text-muted hover:border-charcoal'
+                              }`}
+                            >
+                              Hero
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => quickUpdate({ signatureAddress: !prop.signatureAddress })}
+                              title="Signature Address"
+                              className={`rounded px-2 py-0.5 text-[10px] font-medium border cursor-pointer ${
+                                prop.signatureAddress
+                                  ? 'border-bronze bg-bronze text-white'
+                                  : 'border-hairline text-muted hover:border-bronze'
+                              }`}
+                            >
+                              Sig
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => quickUpdate({ privatePocket: !prop.privatePocket })}
+                              title="Private Pocket Listing"
+                              className={`rounded px-2 py-0.5 text-[10px] font-medium border cursor-pointer ${
+                                prop.privatePocket
+                                  ? 'border-espresso-dark bg-espresso-dark text-bronze-soft'
+                                  : 'border-hairline text-muted hover:border-charcoal'
+                              }`}
+                            >
+                              Pocket
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onTogglePropertyFeatured(prop.id)}
+                              aria-label={`Toggle featured for ${prop.title}`}
+                              title="Featured Listing"
+                              className={`ml-1 cursor-pointer ${
+                                prop.featured ? 'text-forest' : 'text-hairline hover:text-muted'
+                              }`}
+                            >
+                              <Star className="h-3.5 w-3.5" fill={prop.featured ? 'currentColor' : 'none'} />
+                            </button>
+                          </div>
                         </td>
                         <td className="px-5 py-3 text-right">
                           <div className="inline-flex items-center gap-2">
@@ -891,7 +1039,8 @@ export function AdminDashboard({
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1209,9 +1358,8 @@ export function AdminDashboard({
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>Monthly Rent (Lakhs ₹)</label>
+                    <label className={labelClass}>Monthly Rent (Lakhs ₹, numeric)</label>
                     <input
-                      required
                       type="number"
                       step="0.01"
                       value={editingProperty.rent}
@@ -1221,6 +1369,18 @@ export function AdminDashboard({
                           rent: parseFloat(e.target.value) || 0,
                         })
                       }
+                      className={`${inputClass} tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Display Rent Band (e.g. ₹2.5L–₹3.2L)</label>
+                    <input
+                      type="text"
+                      value={editingProperty.rentBand || ''}
+                      onChange={(e) =>
+                        setEditingProperty({ ...editingProperty, rentBand: e.target.value })
+                      }
+                      placeholder="e.g. ₹2.5L–₹3.2L"
                       className={`${inputClass} tabular-nums`}
                     />
                   </div>
@@ -1247,13 +1407,14 @@ export function AdminDashboard({
                       }
                       className={inputClass}
                     >
-                      <option value="Furnished">Furnished</option>
+                      <option value="Furnished">Fully Furnished</option>
                       <option value="Semi-Furnished">Semi-Furnished</option>
+                      <option value="Bare Shell">Bare Shell</option>
                       <option value="Unfurnished">Unfurnished</option>
                     </select>
                   </div>
                   <div>
-                    <label className={labelClass}>Availability</label>
+                    <label className={labelClass}>Availability Status</label>
                     <select
                       value={editingProperty.availability}
                       onChange={(e) =>
@@ -1264,8 +1425,9 @@ export function AdminDashboard({
                       }
                       className={inputClass}
                     >
+                      <option value="Available Now">Available Now</option>
                       <option value="Available">Available</option>
-                      <option value="Rented">Rented</option>
+                      <option value="Recently Leased">Recently Leased (moves to Track Record)</option>
                       <option value="Under Negotiation">Under Negotiation</option>
                       <option value="Coming Soon">Coming Soon</option>
                     </select>
@@ -1308,23 +1470,85 @@ export function AdminDashboard({
                       className={inputClass}
                     />
                   </div>
-                  <label className="flex items-center gap-2 text-sm text-charcoal">
+                  <div className="sm:col-span-2 rounded-xl border border-hairline bg-alabaster/70 p-4">
+                    <p className={labelClass}>Lifestyle &amp; Feature Tags</p>
+                    <div className="mt-2 flex flex-wrap gap-3">
+                      {ALL_PROPERTY_TAGS.map((tag) => {
+                        const checked = (editingProperty.tags || []).includes(tag);
+                        return (
+                          <label key={tag} className="inline-flex items-center gap-2 text-xs font-medium text-charcoal cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                const cur = editingProperty.tags || [];
+                                const next = e.target.checked
+                                  ? Array.from(new Set([...cur, tag]))
+                                  : cur.filter((t) => t !== tag);
+                                setEditingProperty({ ...editingProperty, tags: next });
+                              }}
+                              className="accent-forest"
+                            />
+                            {tag}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2 grid gap-3 sm:grid-cols-3">
+                    <label className="flex items-center gap-2 rounded-lg border border-hairline bg-alabaster px-3.5 py-2.5 text-xs font-medium text-charcoal cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editingProperty.showInHero)}
+                        onChange={(e) =>
+                          setEditingProperty({ ...editingProperty, showInHero: e.target.checked })
+                        }
+                        className="accent-forest"
+                      />
+                      Show in Hero Slider
+                    </label>
+                    <label className="flex items-center gap-2 rounded-lg border border-hairline bg-alabaster px-3.5 py-2.5 text-xs font-medium text-charcoal cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editingProperty.signatureAddress)}
+                        onChange={(e) =>
+                          setEditingProperty({ ...editingProperty, signatureAddress: e.target.checked })
+                        }
+                        className="accent-bronze"
+                      />
+                      Signature Address
+                    </label>
+                    <label className="flex items-center gap-2 rounded-lg border border-hairline bg-alabaster px-3.5 py-2.5 text-xs font-medium text-charcoal cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editingProperty.privatePocket)}
+                        onChange={(e) =>
+                          setEditingProperty({ ...editingProperty, privatePocket: e.target.checked })
+                        }
+                        className="accent-charcoal"
+                      />
+                      Private Pocket Listing
+                    </label>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm text-charcoal cursor-pointer">
                     <input
                       type="checkbox"
                       checked={editingProperty.featured}
                       onChange={(e) =>
                         setEditingProperty({ ...editingProperty, featured: e.target.checked })
                       }
+                      className="accent-forest"
                     />
                     Featured property
                   </label>
-                  <label className="flex items-center gap-2 text-sm text-charcoal">
+                  <label className="flex items-center gap-2 text-sm text-charcoal cursor-pointer">
                     <input
                       type="checkbox"
                       checked={editingProperty.published}
                       onChange={(e) =>
                         setEditingProperty({ ...editingProperty, published: e.target.checked })
                       }
+                      className="accent-forest"
                     />
                     Published &amp; visible to public
                   </label>
@@ -1612,13 +1836,26 @@ export function AdminDashboard({
                     />
                   </div>
                   <select
+                    value={leadTypeFilter}
+                    onChange={(e) => setLeadTypeFilter(e.target.value as 'All' | LeadType)}
+                    className="rounded-full border border-hairline bg-alabaster px-4 py-2 text-xs font-medium text-charcoal focus:border-forest focus:outline-none cursor-pointer"
+                  >
+                    <option value="All">All Lead Types</option>
+                    {ALL_LEAD_TYPES.map((lt) => (
+                      <option key={lt} value={lt}>
+                        {lt}
+                      </option>
+                    ))}
+                  </select>
+                  <select
                     value={leadStatusFilter}
                     onChange={(e) => setLeadStatusFilter(e.target.value as 'All' | LeadStatus)}
-                    className="rounded-full border border-hairline bg-alabaster px-4 py-2 text-xs font-medium text-charcoal focus:border-forest focus:outline-none"
+                    className="rounded-full border border-hairline bg-alabaster px-4 py-2 text-xs font-medium text-charcoal focus:border-forest focus:outline-none cursor-pointer"
                   >
                     <option value="All">All Statuses</option>
                     <option value="New">New</option>
                     <option value="Contacted">Contacted</option>
+                    <option value="Visit Done">Visit Done</option>
                     <option value="Follow-up">Follow-up</option>
                     <option value="Closed">Closed</option>
                   </select>
@@ -1637,9 +1874,9 @@ export function AdminDashboard({
 
               {filteredLeads.length === 0 ? (
                 <div className="p-14 text-center">
-                  <p className="font-heading text-2xl text-charcoal">No client leads yet</p>
+                  <p className="font-heading text-2xl text-charcoal">No matching leads yet</p>
                   <p className="mt-1.5 text-sm text-muted">
-                    Requests from the shortlist form and property pages will appear here.
+                    Submissions from Curated Shortlist, Private Portfolio, Matchmaker, and List Your Residence appear here automatically.
                   </p>
                 </div>
               ) : (
@@ -1647,57 +1884,85 @@ export function AdminDashboard({
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-hairline bg-alabaster text-[11px] uppercase tracking-wider text-muted">
                       <tr>
-                        <th className="px-5 py-3 font-medium">Date</th>
-                        <th className="px-5 py-3 font-medium">Client</th>
-                        <th className="px-5 py-3 font-medium">Requirement</th>
-                        <th className="px-5 py-3 font-medium">Notes</th>
-                        <th className="px-5 py-3 font-medium">Status</th>
-                        <th className="px-5 py-3 font-medium text-right">Remove</th>
+                        <th className="px-4 py-3 font-medium">Date &amp; Type</th>
+                        <th className="px-4 py-3 font-medium">Client</th>
+                        <th className="px-4 py-3 font-medium">Requirement</th>
+                        <th className="px-4 py-3 font-medium">Internal Notes</th>
+                        <th className="px-4 py-3 font-medium">Status</th>
+                        <th className="px-4 py-3 font-medium text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-hairline">
-                      {filteredLeads.map((lead) => (
-                        <tr key={lead.id} className="hover:bg-alabaster/70">
-                          <td className="px-5 py-3.5 text-xs text-muted tabular-nums whitespace-nowrap">
-                            {formatDateLong(lead.createdAt)}
+                      {filteredLeads.map((lead) => {
+                        const cleanPhone = sanitizePhone(lead.phone);
+                        const quickWaUrl = buildWhatsAppUrl(
+                          cleanPhone.length >= 10 ? cleanPhone : settings.whatsapp,
+                          `Hi ${lead.name !== 'Shortlist Request' ? lead.name : 'there'}, thank you for contacting Bhavin Real Estate regarding ${lead.location} (${lead.config}, ${lead.budget}). When would be a convenient time for a quick call or private viewing?`
+                        );
+                        return (
+                        <tr key={lead.id} className="hover:bg-alabaster/70 align-top">
+                          <td className="px-4 py-3.5 text-xs text-muted tabular-nums whitespace-nowrap">
+                            <p>{formatDateLong(lead.createdAt)}</p>
+                            <span className="mt-1 inline-block rounded border border-bronze/30 bg-bronze/10 px-2 py-0.5 text-[10px] font-medium text-bronze">
+                              {lead.leadType || 'Curated Shortlist'}
+                            </span>
                           </td>
-                          <td className="px-5 py-3.5">
+                          <td className="px-4 py-3.5">
                             <p className="font-medium text-charcoal">{lead.name}</p>
                             <p className="text-xs text-muted tabular-nums">{lead.phone}</p>
                             {lead.email && <p className="text-xs text-muted">{lead.email}</p>}
                           </td>
-                          <td className="px-5 py-3.5 text-xs text-charcoal">
+                          <td className="px-4 py-3.5 text-xs text-charcoal">
                             <p className="font-medium">{lead.location}</p>
                             <p className="text-muted">
                               {lead.config} · {lead.budget}
                             </p>
+                            {lead.message && (
+                              <p className="mt-1 max-w-xs text-[11px] text-muted">{lead.message}</p>
+                            )}
                           </td>
-                          <td className="max-w-xs px-5 py-3.5 text-xs text-muted">
-                            {lead.message || '—'}
+                          <td className="px-4 py-3.5 min-w-[200px]">
+                            <textarea
+                              rows={2}
+                              value={lead.internalNotes || ''}
+                              onChange={(e) => onUpdateLeadNotes?.(lead.id, e.target.value)}
+                              placeholder="Add private follow-up notes..."
+                              className="w-full rounded-md border border-hairline bg-alabaster px-2.5 py-1.5 text-xs text-charcoal focus:border-forest focus:bg-white focus:outline-none"
+                            />
                           </td>
-                          <td className="px-5 py-3.5">
+                          <td className="px-4 py-3.5">
                             <select
                               value={lead.status}
                               onChange={(e) =>
                                 onUpdateLeadStatus(lead.id, e.target.value as LeadStatus)
                               }
-                              className="rounded-full border border-hairline bg-alabaster px-3 py-1 text-xs font-medium text-charcoal focus:border-forest focus:outline-none"
+                              className="rounded-full border border-hairline bg-alabaster px-3 py-1 text-xs font-medium text-charcoal focus:border-forest focus:outline-none cursor-pointer"
                             >
                               <option value="New">New</option>
                               <option value="Contacted">Contacted</option>
+                              <option value="Visit Done">Visit Done</option>
                               <option value="Follow-up">Follow-up</option>
                               <option value="Closed">Closed</option>
                             </select>
                           </td>
-                          <td className="px-5 py-3.5 text-right">
-                            <div className="inline-flex items-center gap-1.5">
+                          <td className="px-4 py-3.5 text-right">
+                            <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                              <a
+                                href={quickWaUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded-full bg-forest px-2.5 py-1 text-[11px] font-medium text-white hover:bg-forest-hover whitespace-nowrap"
+                              >
+                                <MessageCircle className="h-3 w-3" />
+                                WhatsApp Reply
+                              </a>
                               <button
                                 type="button"
                                 onClick={() => void handleAiLeadReply(lead)}
                                 className="inline-flex items-center gap-1 rounded-full border border-hairline px-2.5 py-1 text-[11px] font-medium text-charcoal hover:border-bronze hover:text-bronze cursor-pointer"
                               >
                                 <Sparkles className="h-3 w-3 text-bronze" />
-                                AI Reply
+                                AI Draft
                               </button>
                               <button
                                 type="button"
@@ -1710,7 +1975,8 @@ export function AdminDashboard({
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1891,6 +2157,28 @@ export function AdminDashboard({
                     className={inputClass}
                   />
                 </div>
+                <div>
+                  <label className={labelClass}>Advisory Monthly Range Stat</label>
+                  <input
+                    type="text"
+                    value={settingsDraft.advisoryMonthlyRange || '₹1L–₹27L+'}
+                    onChange={(e) =>
+                      setSettingsDraft({ ...settingsDraft, advisoryMonthlyRange: e.target.value })
+                    }
+                    className={`${inputClass} tabular-nums`}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Broker Partners Stat</label>
+                  <input
+                    type="text"
+                    value={settingsDraft.founderPartnersStat || '100+'}
+                    onChange={(e) =>
+                      setSettingsDraft({ ...settingsDraft, founderPartnersStat: e.target.value })
+                    }
+                    className={`${inputClass} tabular-nums`}
+                  />
+                </div>
                 <div className="flex justify-end border-t border-hairline pt-5 sm:col-span-2">
                   <button
                     type="submit"
@@ -1900,6 +2188,81 @@ export function AdminDashboard({
                   </button>
                 </div>
               </form>
+
+              {/* Inline Client Testimonials Editor */}
+              <div className="mt-10 border-t border-hairline pt-8">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-heading text-2xl font-medium text-charcoal">
+                    Client Testimonials ({testimonials.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSaveTestimonials([
+                        ...testimonials,
+                        {
+                          id: `test-${Date.now()}`,
+                          quote: 'Discreet, seamless South Mumbai leasing advisory from shortlist to handover.',
+                          author: 'New Client',
+                          role: 'Worli Resident',
+                        },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 rounded-full bg-forest px-3.5 py-1.5 text-xs font-medium text-white hover:bg-forest-hover cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Quote
+                  </button>
+                </div>
+                <div className="mt-4 space-y-3">
+                  {testimonials.map((t, idx) => (
+                    <div key={t.id} className="grid gap-3 rounded-xl border border-hairline bg-alabaster p-4 sm:grid-cols-2">
+                      <textarea
+                        rows={2}
+                        value={t.quote}
+                        onChange={(e) =>
+                          onSaveTestimonials(
+                            testimonials.map((item, i) => (i === idx ? { ...item, quote: e.target.value } : item))
+                          )
+                        }
+                        className={`${inputClass} sm:col-span-2`}
+                      />
+                      <input
+                        type="text"
+                        value={t.author}
+                        onChange={(e) =>
+                          onSaveTestimonials(
+                            testimonials.map((item, i) => (i === idx ? { ...item, author: e.target.value } : item))
+                          )
+                        }
+                        placeholder="Author"
+                        className={inputClass}
+                      />
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={t.role}
+                          onChange={(e) =>
+                            onSaveTestimonials(
+                              testimonials.map((item, i) => (i === idx ? { ...item, role: e.target.value } : item))
+                            )
+                          }
+                          placeholder="Role / Enclave"
+                          className={inputClass}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => onSaveTestimonials(testimonials.filter((_, i) => i !== idx))}
+                          aria-label="Remove testimonial"
+                          className="shrink-0 rounded-lg border border-hairline px-2.5 text-muted hover:text-red-700 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
 
               {/* Change Admin Passcode */}
               <div className="mt-10 border-t border-hairline pt-8">

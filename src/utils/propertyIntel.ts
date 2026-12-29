@@ -56,12 +56,19 @@ export function getPropertyIntelligence(property: Property): PropertyIntelligenc
     availabilityTone = 'soon';
   }
 
-  const petFriendly =
-    !text.includes('pets not allowed') &&
-    (text.includes('pet') || text.includes('everyone welcome') || property.rent >= 2.0);
-  const seaView =
-    text.includes('sea') || loc.includes('worli') || property.id === '234' || property.id === '231';
-  const vaastuCompliant = text.includes('vastu') || text.includes('east facing') || property.rent >= 2.5;
+  const explicitTags = property.tags || [];
+  const hasExplicitTags = explicitTags.length > 0;
+
+  const petFriendly = hasExplicitTags
+    ? explicitTags.includes('Pet-Friendly')
+    : !text.includes('pets not allowed') &&
+      (text.includes('pet') || text.includes('everyone welcome') || property.rent >= 2.0);
+  const seaView = hasExplicitTags
+    ? explicitTags.includes('Sea View')
+    : text.includes('sea') || loc.includes('worli') || property.id === '234' || property.id === '231';
+  const vaastuCompliant = hasExplicitTags
+    ? explicitTags.includes('Vaastu')
+    : text.includes('vastu') || text.includes('east facing') || property.rent >= 2.5;
   const isModernTower =
     loc.includes('worli') ||
     loc.includes('mahalaxmi') ||
@@ -71,7 +78,7 @@ export function getPropertyIntelligence(property: Property): PropertyIntelligenc
     text.includes('prestige') ||
     text.includes('runwal') ||
     text.includes('salsette');
-  const evReady = isModernTower;
+  const evReady = hasExplicitTags ? explicitTags.includes('EV Ready') : isModernTower;
   const corporateEligible =
     property.furnishing === 'Furnished' &&
     (property.rent >= 1.38 || text.includes('everyone welcome') || isModernTower);
@@ -88,12 +95,12 @@ export function getPropertyIntelligence(property: Property): PropertyIntelligenc
     ? '2 Covered Slots'
     : '1 Covered Slot';
 
-  // Concise 2 verified tags per card
+  // Concise verified tags per card
   const verifiedTags: string[] = ['Verified'];
   if (seaView) verifiedTags.push('Sea View');
   else if (corporateEligible && property.rent >= 1.8) verifiedTags.push('Corporate Preferred');
   else if (evReady) verifiedTags.push('EV Ready');
-  else if (petFriendly) verifiedTags.push('Pet Friendly');
+  else if (petFriendly) verifiedTags.push('Pet-Friendly');
   else if (vaastuCompliant) verifiedTags.push('Vaastu');
 
   // Building DNA

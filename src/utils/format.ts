@@ -3,11 +3,23 @@ export function formatRent(rentLakhs: number): string {
   return `₹${rentLakhs % 1 === 0 ? rentLakhs.toFixed(0) : rentLakhs.toFixed(2).replace(/0$/, '')}L`;
 }
 
+export function formatPropertyRentDisplay(rentLakhs: number, rentBand?: string): { primary: string; showPerMonth: boolean } {
+  if (rentBand && rentBand.trim()) {
+    const clean = rentBand.trim().replace(/\s*\/\s*mo(nth)?$/i, '');
+    const isRangeOrPrice = clean.includes('₹');
+    return { primary: clean, showPerMonth: isRangeOrPrice && !clean.toLowerCase().includes('cr') };
+  }
+  if (Number.isFinite(rentLakhs) && rentLakhs > 0) {
+    return { primary: formatRent(rentLakhs), showPerMonth: true };
+  }
+  return { primary: 'On Request', showPerMonth: false };
+}
+
 // Approximate INR -> USD conversion for Corporate / Expat Lease mode (1 USD ≈ ₹84)
 const INR_PER_USD = 84;
 
 export function formatRentUsd(rentLakhs: number): string {
-  if (!Number.isFinite(rentLakhs) || rentLakhs <= 0) return 'On Request';
+  if (!Number.isFinite(rentLakhs) || rentLakhs <= 0) return 'Rate on request';
   const usd = Math.round(((rentLakhs * 100000) / INR_PER_USD) / 50) * 50;
   return `~$${usd.toLocaleString('en-US')}`;
 }

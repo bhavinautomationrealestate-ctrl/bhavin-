@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { MessageCircle, Printer, X } from 'lucide-react';
 import type { Property, SiteSettings } from '../types';
-import { buildWhatsAppUrl, formatRent, formatRentUsd, INSTAGRAM_HANDLE, INSTAGRAM_URL } from '../utils/format';
+import { buildWhatsAppUrl, formatPropertyRentDisplay, formatRentUsd, INSTAGRAM_HANDLE, INSTAGRAM_URL } from '../utils/format';
 import { getPropertyIntelligence } from '../utils/propertyIntel';
 import { resolvePropertyImage } from '../utils/propertyImages';
 
@@ -132,10 +132,18 @@ export function PrivateLookbookModal({
                           <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 border-t border-hairline pt-4 text-xs tabular-nums sm:grid-cols-3">
                             <div>
                               <span className="text-muted">Monthly Rent</span>
-                              <p className="font-sans text-sm font-semibold text-charcoal">
-                                {formatRent(prop.rent)} / mo
+                              {(() => {
+                                const rd = formatPropertyRentDisplay(prop.rent, prop.rentBand);
+                                return (
+                                  <p className="font-sans text-sm font-semibold text-charcoal">
+                                    {rd.primary}
+                                    {rd.showPerMonth ? ' / mo' : ''}
+                                  </p>
+                                );
+                              })()}
+                              <p className="text-[11px] text-muted">
+                                {prop.rent > 0 ? `${formatRentUsd(prop.rent)} est.` : 'Exact rent on request'}
                               </p>
-                              <p className="text-[11px] text-muted">{formatRentUsd(prop.rent)} est.</p>
                             </div>
                             <div>
                               <span className="text-muted">Configuration</span>
